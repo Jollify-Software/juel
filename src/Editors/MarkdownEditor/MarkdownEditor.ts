@@ -8,7 +8,7 @@ import { redo, redoDepth, selectAll, undo, undoDepth } from '@codemirror/command
 import { openSearchPanel } from '@codemirror/search';
 import { FrontMatter, proseFont, writerLook } from './WriterLook';
 import { dividers, MarkdownDivider, setDividersEffect } from './Dividers';
-import { frontMatterChip } from './FrontMatterChip';
+import { frontMatterChip, selectBody } from './FrontMatterChip';
 import { SuggestCallback, Suggestion, suggestionsExtension } from './Suggestions';
 import { MarkdownEditorEvents, MarkdownContentChanged, MarkdownCursor, MarkdownWarning } from './MarkdownEditorEvents';
 
@@ -221,11 +221,11 @@ export class JuelMarkdownEditor extends LitElement {
     return this.editorView && !this.readonly ? redo(this.editorView) : false;
   }
 
-  /** Selects the whole text and focuses the editor. */
+  /** Selects the whole text (after the front matter, while its chip is folded) and focuses the editor. */
   selectAll() {
     const view = this.editorView;
     if (!view) return;
-    selectAll(view);
+    if (!selectBody(view)) selectAll(view);
     view.focus();
   }
 

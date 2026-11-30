@@ -101,6 +101,57 @@ test('front-matter-chip: the front matter folds into a named chip; it opens and 
     await expect(page.locator('#chip .cm-juel-fm-chip')).toHaveCount(0);
 });
 
+test('front-matter-chip: Select all (Ctrl+A or selectAll()) and typing keep the folded front matter', async ({ page }) => {
+    await open(page);
+    const content = () => page.evaluate(() => (document.getElementById('chip') as any).content as string);
+    const fm = (await content()).match(/^---\n[\s\S]*?\n---\n/)![0];
+    // Ctrl+A with the cursor in the body, then typing over the selection.
+    await page.locator('#chip .cm-content').getByText('A heading').click();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type('New words');
+    expect(await content()).toBe(`${fm}New words`);
+    // The method too.
+    await page.evaluate(() => { const ed = document.getElementById('chip') as any; ed.content = ed.content + '\n\nMore.\n'; });
+    await expect.poll(() => page.evaluate(() => (document.getElementById('chip') as any).editorView.state.doc.toString())).toContain('More.');
+    await page.evaluate(() => (document.getElementById('chip') as any).selectAll());
+    await page.keyboard.type('Again');
+    expect(await content()).toBe(`${fm}Again`);
+    // With no chip (the writer editor), Select all is the whole text, as before.
+    await page.evaluate(() => { (document.getElementById('writer') as any).content = '---\ntheme: dark\n---\n\n# A\n'; });
+    await expect.poll(() => page.evaluate(() => (document.getElementById('writer') as any).editorView.state.doc.toString())).toContain('# A');
+    await page.evaluate(() => (document.getElementById('writer') as any).selectAll());
+    await page.keyboard.type('All');
+    expect(await page.evaluate(() => (document.getElementById('writer') as any).content)).toBe('All');
+});
+
+test('front-matter-chip: the writer\'s own edits can\'t delete the folded chip; the app\'s writes still can', async ({ page }) => {
+    await open(page);
+    const content = () => page.evaluate(() => (document.getElementById('chip') as any).content as string);
+    const start = await content();
+    const fm = start.match(/^---\n[\s\S]*?\n---\n/)![0];
+    const body = start.slice(fm.length);
+    // Backspace at the body's very start would join the body to the closing ---: nothing happens.
+    await page.evaluate(n => { const ed = document.getElementById('chip') as any; ed.setCursor(n); ed.focus(); }, fm.length);
+    await page.keyboard.press('Backspace');
+    expect(await content()).toBe(start);
+    // A selection from the top into the body (as a drag or Shift+Up makes it), typed over: only the body's part goes.
+    const select = () => page.evaluate(n => {
+        const ed = document.getElementById('chip') as any;
+        ed.editorView.dispatch({ selection: { anchor: 0, head: n } });
+        ed.focus();
+    }, fm.length + 4);
+    await select();
+    await page.keyboard.type('X');
+    expect(await content()).toBe(`${fm}X${body.slice(4)}`);
+    await select();
+    await page.keyboard.press('Delete');
+    const rest = `X${body.slice(4)}`.slice(4);
+    expect(await content()).toBe(`${fm}${rest}`);
+    // The app's own write (a settings form) still changes the front matter.
+    await page.evaluate(n => (document.getElementById('chip') as any).replaceRange(0, n, '---\ntheme: light\n---\n'), fm.length);
+    expect(await content()).toBe(`---\ntheme: light\n---\n${rest}`);
+});
+
 const long = 'This paragraph is long enough to need several visual lines in an editor of ordinary width, '.repeat(4);
 // Fills editor `id` with one long line, puts the cursor at its start and focuses it.
 async function fillLong(page: Page, id: string) {

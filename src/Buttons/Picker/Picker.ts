@@ -30,7 +30,9 @@ export class JuelPicker extends LitElement {
         }
         ::slotted(:hover) { background: var(--juel-hover, #f1f3f5); }
         ::slotted([selected]) { border-color: var(--juel-accent, #3b6fd8); }
-        ::slotted(:focus-visible) { box-shadow: 0 0 0 2px var(--juel-accent, #3b6fd8); }
+        /* The focus is a dashed ring outside the tile: a different shape from "chosen" (the solid border), so the
+           two can't be taken for each other by colour alone (Gaz, deuteranopia, 2026-11-29). */
+        ::slotted(:focus-visible) { outline: 2px dashed var(--juel-focus, var(--juel-text, #1f2937)); outline-offset: 3px; }
     `;
 
     @property({ type: String }) value: string | null = null;

@@ -664,8 +664,41 @@ export class JuelRouter extends NavigationBase {
         }
 
         if (this.focusOnNavigate !== 'none' && element) {
-            if (!element.hasAttribute('tabindex')) element.setAttribute('tabindex', '-1');
+            const added = !element.hasAttribute('tabindex');
+            if (added) element.setAttribute('tabindex', '-1');
             element.focus({ preventScroll: true });
+            // A shadow host with a negative tabindex takes its whole shadow
+            // tree out of the Tab order: once the focus has left such a view
+            // (Tab past its last control, to the browser's own bar), Tab never
+            // gets back into it. So the tabindex added here only lasts until
+            // the focus first moves on from the view itself. Listened for
+            // after focus(), so a focus leaving one of the view's own controls
+            // for it doesn't count.
+            if (added) {
+                const release = () => {
+                    element.removeEventListener('focusout', release);
+                    document.removeEventListener('focusin', release, true);
+                    // After the focus has landed, not while it's moving.
+                    setTimeout(() => {
+                        // Not while the focus is in a frame inside the view:
+                        // taking the tabindex away then takes the focus out of
+                        // the frame (Chrome), so a first double-click on its
+                        // page lost the typing it had just started. The focus
+                        // next landing anywhere in this document lets it go (a
+                        // frame giving up the focus sends the view no focusout).
+                        const top = document.activeElement;
+                        let active = top;
+                        while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+                        if (top && element.contains(top) && active?.tagName === 'IFRAME') {
+                            element.addEventListener('focusout', release);
+                            document.addEventListener('focusin', release, true);
+                            return;
+                        }
+                        if (element.getAttribute('tabindex') === '-1') element.removeAttribute('tabindex');
+                    });
+                };
+                element.addEventListener('focusout', release);
+            }
         }
 
         if (this.announceNavigation !== 'none' && title) {
