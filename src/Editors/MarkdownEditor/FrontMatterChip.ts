@@ -3,8 +3,8 @@
 // names it. Clicking the name fires `front-matter-open` (the app opens its own
 // settings dialog); the chevron expands it to show the YAML, and collapses it
 // again. Putting the cursor inside the block (a search, arrowing in) shows it.
-import { EditorState, Extension, StateEffect, StateField } from '@codemirror/state';
-import { Decoration, DecorationSet, EditorView, WidgetType } from '@codemirror/view';
+import { EditorState, Extension, Facet, Prec, StateEffect, StateField, Transaction } from '@codemirror/state';
+import { Decoration, DecorationSet, EditorView, WidgetType, keymap } from '@codemirror/view';
 import { lucideIcon } from '../../_Modules/Icons/Lucide';
 
 /** How far down the closing `---` is looked for. */
@@ -118,6 +118,63 @@ const chipTheme = EditorView.baseTheme({
   },
 });
 
+/** The chip's state field, for `selectBody`. */
+const chipField = Facet.define<StateField<ChipState>, StateField<ChipState> | null>({ combine: values => values[0] ?? null });
+
+/**
+ * Select all while the chip is folded: everything after the front matter, so typing over the selection keeps the
+ * settings the chip stands for (PERSONA-FIXES W3.4: Select all + typing lost the deck's theme). False, to select the
+ * whole text as usual, when there's no chip, the YAML is shown, or the cursor is inside it.
+ */
+export function selectBody(view: EditorView): boolean {
+  const field = view.state.facet(chipField);
+  const chip = field ? view.state.field(field, false) : undefined;
+  const range = chip && !chip.expanded ? frontMatterRange(view.state) : null;
+  if (!range) return false;
+  const head = view.state.selection.main.head;
+  if (head > range.from && head <= range.to) return false;
+  const from = Math.min(range.to + 1, view.state.doc.length);
+  view.dispatch({ selection: { anchor: from, head: view.state.doc.length }, userEvent: 'select' });
+  return true;
+}
+
+/** The writer's own edits at the keyboard or with the mouse; the editor's API (`replaceRange`…) uses plain `input`. */
+const WriterEdits = ['input.type', 'input.paste', 'input.drop', 'delete', 'move.drop'];
+
+/**
+ * While the chip is folded, the writer's own edits can't touch the front matter or the line break after it
+ * (PERSONA-FIXES W3.4): typing over a selection that reaches into the chip keeps the chip and replaces only the
+ * body's part; Backspace at the body's start does nothing; typing at the very start goes after the chip. The app's
+ * own writes (a settings form) still go through, and so does editing the YAML once it's shown.
+ */
+function guardChip(field: StateField<ChipState>) {
+  return EditorState.transactionFilter.of(tr => {
+    if (!tr.docChanged || !WriterEdits.some(e => tr.isUserEvent(e))) return tr;
+    const start = tr.startState;
+    const chip = start.field(field, false);
+    const range = chip && !chip.expanded ? frontMatterRange(start) : null;
+    if (!range) return tr;
+    const head = start.selection.main.head;
+    if (head > range.from && head <= range.to) return tr;
+    // The body starts after the closing line's line break; with no body yet, at the end (a line break is added).
+    const guard = Math.min(range.to + 1, start.doc.length);
+    const gap = guard === range.to ? '\n' : '';
+    let touched = false;
+    const changes: { from: number; to: number; insert: string }[] = [];
+    tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+      const text = inserted.toString();
+      if (fromA >= guard && !(gap && fromA === guard)) { changes.push({ from: fromA, to: toA, insert: text }); return; }
+      touched = true;
+      const from = Math.max(fromA, guard), to = Math.max(toA, guard);
+      if (from < to || text) changes.push({ from, to, insert: text ? gap + text : '' });
+    });
+    if (!touched) return tr;
+    const set = start.changes(changes);
+    const at = set.mapPos(Math.max(start.selection.main.to, guard), 1);
+    return { changes: set, selection: { anchor: at }, scrollIntoView: true, userEvent: tr.annotation(Transaction.userEvent) };
+  });
+}
+
 /** Folds the leading front matter into a chip named `label`; `onOpen` runs when the name is clicked. */
 export function frontMatterChip(label: string, onOpen: () => void): Extension {
   const field = StateField.define<ChipState>({
@@ -130,5 +187,5 @@ export function frontMatterChip(label: string, onOpen: () => void): Extension {
     },
     provide: f => EditorView.decorations.from(f, v => v.decorations),
   });
-  return [field, chipTheme];
+  return [field, chipField.of(field), guardChip(field), Prec.high(keymap.of([{ key: 'Mod-a', run: selectBody }])), chipTheme];
 }

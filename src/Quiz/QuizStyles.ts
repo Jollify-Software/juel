@@ -21,6 +21,8 @@ export const QuizStyles = css`
     .question { font-weight: 600; margin: 0 0 var(--quiz-gap); }
     .question > :first-child { margin-top: 0; }
     .question > :last-child { margin-bottom: 0; }
+    /* Check and OK are the buttons everyone presses: at least 44 px tall, a comfortable touch target. */
+    juel-button.check, juel-button.ok { --button-min-height: 44px; }
     .items { display: flex; flex-direction: column; gap: var(--quiz-gap); margin: 0 0 var(--quiz-gap); padding: 0; border: 0; }
     .item {
         display: flex; align-items: center; gap: 0.6em;

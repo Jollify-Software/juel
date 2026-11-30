@@ -143,6 +143,26 @@ test('Escape lets go of the focus (no dialog open), so the host gets its keys ba
     expect(await page.evaluate(() => document.activeElement?.id)).not.toBe('sort');
 });
 
+test('after "Right!" closes, Space goes to the host instead of checking again; after a wrong answer focus stays', async ({ page }) => {
+    // A switch user (Space) on a Jetty deck: the second Space should move on, not reopen the same dialog.
+    const inside = () => page.evaluate(() => document.activeElement?.id === 'one');
+    await item(page, 'one', 'Mars').click();
+    await quiz(page, 'one').locator('juel-button.check').click();
+    await expect(quiz(page, 'one').locator('.verdict')).toHaveText('Not quite.');
+    await page.keyboard.press('Space'); // OK
+    await expect(dialog(page, 'one')).toBeHidden();
+    await expect.poll(inside).toBe(true); // wrong: still in the quiz, to try again
+    await item(page, 'one', 'Jupiter').click();
+    await quiz(page, 'one').locator('juel-button.check').click();
+    await expect(quiz(page, 'one').locator('.verdict')).toHaveText('Right!');
+    await page.keyboard.press('Space'); // OK
+    await expect(dialog(page, 'one')).toBeHidden();
+    await expect.poll(inside).toBe(false);
+    await page.keyboard.press('Space'); // the host's now: no second dialog
+    await page.waitForTimeout(300);
+    await expect(dialog(page, 'one')).toBeHidden();
+});
+
 // Sort: drag a chip (by its text) onto a group (by its name), with the mouse.
 async function dragTo(page: Page, id: string, text: string, group: string | null) {
     await quiz(page, id).evaluate(q => q.scrollIntoView({ block: 'start' })); // drop targets are hit-tested on screen

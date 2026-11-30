@@ -197,12 +197,28 @@ export class JuelQuiz extends LitElement {
      */
     private onEscape = (e: KeyboardEvent): void => {
         if (e.key !== 'Escape' || e.defaultPrevented || this.modal?.opened) return;
-        let focused = (this.renderRoot as ShadowRoot).activeElement as HTMLElement | null;
-        if (!focused) return;
-        while (focused.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement as HTMLElement;
-        e.preventDefault();
-        focused.blur();
+        if (this.letGoOfFocus()) e.preventDefault();
     };
+
+    /**
+     * When the "Right!" dialog closes, the browser hands focus back to Check,
+     * so the next Space or Enter (a switch, a clicker) would check again and
+     * open the same dialog. Let go of the focus instead, as Escape does: the
+     * host's keys work again, so in a Jetty deck that key moves on. After a
+     * wrong answer focus stays, to change the answer and check again.
+     */
+    private onDialogClosed = (): void => {
+        if (this.current.checked && this.correct) this.letGoOfFocus();
+    };
+
+    /** Blur whatever has focus inside the quiz; false when nothing in it had focus. */
+    private letGoOfFocus(): boolean {
+        let focused = (this.renderRoot as ShadowRoot).activeElement as HTMLElement | null;
+        if (!focused) return false;
+        while (focused.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement as HTMLElement;
+        focused.blur();
+        return true;
+    }
 
     /**
      * The quiz as a viewer may see it (QUIZ-PLAN Q5, `QuizView.ts`): question, items and groups as HTML in the order
@@ -392,7 +408,7 @@ export class JuelQuiz extends LitElement {
                     @click=${() => this.check()}></juel-button>
                 <juel-button class="reset" type="plain" label=${this.resetLabel} @click=${() => this.reset()}></juel-button>
             </div>
-            <juel-modal label=${this.answerLabel} @keydown=${this.onDialogKey}>
+            <juel-modal label=${this.answerLabel} @keydown=${this.onDialogKey} @modal-closed=${this.onDialogClosed}>
                 <p class="verdict ${right ? 'right' : 'wrong'}">${right ? this.rightLabel : this.wrongLabel}</p>
                 ${right ? nothing : html`<p class="key">${this.answerLabel}: ${[...answer].sort((a, b) => a - b).map(i => items[i]?.textContent?.trim()).join(', ')}</p>`}
                 <div class="explanation" part="explanation">${this.copy(this.explanation())}</div>

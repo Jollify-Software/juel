@@ -144,10 +144,22 @@ export class JuelMenu extends CollapsibleBase {
     };
   }
 
-  /** The menu's items, in order: juel-menu-items and elements with role="menuitem". */
+  /**
+   * The menu's items, in order: juel-menu-items and elements with role="menuitem". Only the ones shown: a shut
+   * submenu's items can't take the focus, so the arrow keys stopped at the item holding it (Gaz, 2026-11-29).
+   */
   get items(): HTMLElement[] {
     return Array.from(this.querySelectorAll<HTMLElement>(':scope > juel-menu-item, :scope > [role="menuitem"], :scope > * [role="menuitem"]'))
-      .filter(el => !el.hasAttribute('disabled') && el.getAttribute('aria-disabled') !== 'true');
+      .filter(el => !el.hasAttribute('disabled') && el.getAttribute('aria-disabled') !== 'true' && this.shown(el));
+  }
+
+  /** Not inside a `hidden` element or a submenu that's shut (its holder neither `open` nor under the pointer). */
+  private shown(el: HTMLElement): boolean {
+    for (let up = el.parentElement; up && up !== this; up = up.parentElement) {
+      if (up.hidden) return false;
+      if (up.localName === 'juel-menu-item' && !(up as HTMLElement & { open: boolean }).open && !up.matches(':hover')) return false;
+    }
+    return !el.hidden;
   }
 
   show() {
@@ -220,7 +232,9 @@ export class JuelMenu extends CollapsibleBase {
     // The focused element as the menu's own root sees it: inside a shadow root,
     // document.activeElement is only the host.
     const active = (this.getRootNode() as Document | ShadowRoot).activeElement;
-    const current = items.findIndex(item => item === active || item.contains(active));
+    // The item itself first: an open submenu's item is also inside the item holding it.
+    let current = items.findIndex(item => item === active);
+    if (current < 0) current = items.findIndex(item => item.contains(active));
     let next = -1;
     if (e.key === 'ArrowDown') next = (current + 1) % items.length;
     else if (e.key === 'ArrowUp') next = (current - 1 + items.length) % items.length;
