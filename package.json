@@ -55,6 +55,7 @@
     "@swc/helpers": "^0.5.24",
     "@types/toastr": "^2.1.44",
     "@zxing/browser": "^0.2.1",
+    "abcjs": "6.7.3",
     "animejs": "^3.2.2",
     "bind-decorator": "^1.0.11",
     "codemirror": "^6.0.2",
@@ -71,6 +72,7 @@
     "qrcode-generator": "^2.0.4",
     "quill": "^2.0.3",
     "rxjs": "^7.8.2",
+    "temml": "0.14.0",
     "tippy.js": "^6.3.7",
     "vanilla-tilt": "^1.8.1"
   },

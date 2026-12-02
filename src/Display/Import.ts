@@ -12,3 +12,5 @@ import './Frame/Frame';
 import './Particles/Particles';
 import './Pdf/Pdf';
 import './Paged/Paged';
+import './Math/Math';
+import './Music/Music';
