@@ -87,3 +87,29 @@ test('juel-music: ABC becomes a stave, also when hidden and on a dark background
     expect(spread).toBeGreaterThan(200);
     expect(errors).toEqual([]);
 });
+
+test('juel-music: layout-width lays a short tune out narrow, so it fills a small card', async ({ page }) => {
+    await page.goto('examples/Display/MathMusic/math-music.html');
+    await page.waitForFunction(() => document.querySelector('#card-default svg') && document.querySelector('#card-narrow svg'));
+    // How much of the card the notes span: the default lays the stave out 740px wide and shrinks it to fit.
+    const spread = (id: string) => page.evaluate((id) => {
+        const el = document.getElementById(id)!;
+        const xs = Array.from(el.querySelectorAll('.abcjs-note')).map(n => n.getBoundingClientRect());
+        return (Math.max(...xs.map(r => r.right)) - Math.min(...xs.map(r => r.left))) / el.getBoundingClientRect().width;
+    }, id);
+    const narrow = await spread('card-narrow');
+    const wide = await spread('card-default');
+    expect(narrow).toBeGreaterThan(0.6);
+    expect(narrow).toBeGreaterThan(wide * 1.8);
+    // Bad values fall back to 740, a tiny one is held at 120; changing it draws again.
+    const state = await page.evaluate(() => {
+        const el = document.getElementById('card-narrow') as any;
+        const out: number[] = [];
+        el.setAttribute('layout-width', 'abc'); out.push(el.layoutWidth);
+        el.setAttribute('layout-width', '10'); out.push(el.layoutWidth);
+        el.layoutWidth = 300; out.push(el.layoutWidth);
+        return { out, viewBox: el.querySelector('svg')!.getAttribute('viewBox') };
+    });
+    expect(state.out).toEqual([740, 120, 300]);
+    expect(Number(state.viewBox.split(/\s+/)[2])).toBeLessThanOrEqual(310);
+});
