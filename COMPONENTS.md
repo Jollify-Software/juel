@@ -75,8 +75,10 @@ and the `examples/` pages that use each one: don't edit by hand.
 | `<juel-media>` | `src/Display/Media/Media.ts` | [Display/Media/media-page.html](examples/Display/Media/media-page.html), [Display/Media/media.html](examples/Display/Media/media.html), [Display/Media/random.html](examples/Display/Media/random.html) |
 | `<juel-menu>` | `src/Menus/Menu/Menu.ts` | [Menus/Menu/context-menu.html](examples/Menus/Menu/context-menu.html), [Menus/Menu/menu.html](examples/Menus/Menu/menu.html), [Navigation/Toolbar/overflow.html](examples/Navigation/Toolbar/overflow.html), [Theme/look.html](examples/Theme/look.html), [_Modules/demo.html](examples/_Modules/demo.html) |
 | `<juel-menu-item>` | `src/Menus/MenuItem.ts` | [Menus/ContextMenu/context-menu.html](examples/Menus/ContextMenu/context-menu.html), [Menus/Menu/context-menu.html](examples/Menus/Menu/context-menu.html), [Menus/Menu/menu.html](examples/Menus/Menu/menu.html), [Navigation/Toolbar/overflow.html](examples/Navigation/Toolbar/overflow.html), [Theme/look.html](examples/Theme/look.html), [_Modules/demo.html](examples/_Modules/demo.html) |
+| `<juel-math>` | `src/Display/Math/Math.ts` | [Display/MathMusic/math-music.html](examples/Display/MathMusic/math-music.html) |
 | `<juel-modal>` | `src/Dialog/Modal/Modal.ts` | [Dialog/Modal/modal.html](examples/Dialog/Modal/modal.html), [Theme/look.html](examples/Theme/look.html) |
 | `<juel-move-handle>` | `src/Editors/Handles/MoveHandle.ts` | [Editors/Handles/handles.html](examples/Editors/Handles/handles.html) |
+| `<juel-music>` | `src/Display/Music/Music.ts` | [Display/MathMusic/math-music.html](examples/Display/MathMusic/math-music.html) |
 | `<juel-nav>` | `src/Navigation/Nav/Nav.ts` | [Display/Media/random.html](examples/Display/Media/random.html), [Navigation/Nav/nav.html](examples/Navigation/Nav/nav.html) |
 | `<juel-number>` | `src/Editors/Number/Number.ts` | [Editors/Number/number.html](examples/Editors/Number/number.html), [Theme/look.html](examples/Theme/look.html) |
 | `<juel-observer>` | `src/Utilities/Observer/Observer.ts` | [Utilities/Observer/observer.html](examples/Utilities/Observer/observer.html) |

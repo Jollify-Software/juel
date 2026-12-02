@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <title>Maths and music — Juel Examples</title>
+    <script src="../../../dist/juel.js"></script>
+    <link rel="stylesheet" href="../../_Shared/examples.css" />
+    <style>
+        .dark { background: #1d2733; color: #f3f3f3; padding: 1rem; }
+        .hidden-slide { display: none; }
+    </style>
+</head>
+
+<body>
+    <h1>Maths and music</h1>
+
+    <h2>&lt;juel-math&gt;</h2>
+    <p id="inline">Pythagoras: <juel-math>a^2 + b^2 = c^2</juel-math>, and a fraction <juel-math>\frac{1}{2}</juel-math> in a sentence.</p>
+    <juel-math id="display" display>\int_0^1 x^2\,dx = \frac{1}{3} \qquad \sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6}</juel-math>
+    <juel-math id="matrix" display>\begin{pmatrix} 1 &amp; 2 \\ 3 &amp; 4 \end{pmatrix} \quad x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}</juel-math>
+    <p>A mistake: <juel-math id="broken">\frac{1}{</juel-math></p>
+
+    <h2>&lt;juel-music&gt;</h2>
+    <juel-music id="tune">
+X:1
+T:Speed the Plough
+M:4/4
+L:1/8
+K:G
+|:GABc dedB|dedB dedB|c2ec B2dB|c2A2 A2BA|
+GABc dedB|dedB dedB|c2ec B2dB|A2F2 G4:|
+    </juel-music>
+
+    <div class="dark">
+        <juel-music id="dark-tune">X:2
+T:On a dark slide
+K:D
+|DFA dAF|GBd gdB|</juel-music>
+    </div>
+
+    <div class="hidden-slide">
+        <juel-music id="hidden-tune">X:3
+T:Drawn while hidden
+K:C
+|CDEF GABc|</juel-music>
+    </div>
+</body>
+
+</html>
