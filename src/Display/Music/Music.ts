@@ -6,11 +6,17 @@
 // finished SVG, and a copy isn't drawn again. abcjs measures text to lay a stave out, which gives nonsense inside
 // something hidden (a slide not on show, a page not laid out yet), so it draws on an off-screen stage in the
 // document and the SVG is moved in. The SVG scales to the width it's given (abcjs's `responsive: "resize"`).
+//
+// `layout-width` sets the width the stave is laid out at (740px by default). A short tune shown somewhere small (a
+// card, a small preview) sets it near the width it's shown at, so the stave fills the space instead of being a
+// full-width line scaled down to a sliver.
 import renderAbc from "abcjs/src/api/abc_tunebook_svg";
 
 const StyleId = "juel-music-styles";
-/** The width a stave is laid out at, in px: where its lines break. The drawing then scales to fit. */
+/** The width a stave is laid out at, in px, unless `layout-width` says otherwise. The drawing then scales to fit. */
 const StageWidth = 740;
+/** The narrowest `layout-width` taken: below this abcjs crams a bar's notes on top of each other. */
+const MinLayoutWidth = 120;
 
 const Styles = `
 juel-music { display: block; margin: 0.6em 0; color: inherit; }
@@ -37,7 +43,7 @@ function dedent(text: string): string {
 }
 
 export class JuelMusic extends HTMLElement {
-    static get observedAttributes() { return ["abc"]; }
+    static get observedAttributes() { return ["abc", "layout-width"]; }
 
     private drawing = false;
     /** Set once it has its source: an attribute set before then (the parser's, at upgrade) draws nothing. */
@@ -46,6 +52,14 @@ export class JuelMusic extends HTMLElement {
     /** The music, in ABC notation. Taken from the element's text the first time. */
     get abc(): string { return this.getAttribute("abc") ?? ""; }
     set abc(value: string) { this.setAttribute("abc", value); }
+
+    /** The width, in px, the stave is laid out at (the `layout-width` attribute): 740 when it isn't set or isn't a
+     *  number, never less than 120. Set it near the width the music is shown at when that's much narrower. */
+    get layoutWidth(): number {
+        const value = parseFloat(this.getAttribute("layout-width") ?? "");
+        return Number.isFinite(value) && value > 0 ? Math.max(MinLayoutWidth, Math.round(value)) : StageWidth;
+    }
+    set layoutWidth(value: number) { this.setAttribute("layout-width", String(value)); }
 
     /** What abcjs warned about the last drawing (a bar too long, a note it didn't understand). */
     warnings: string[] = [];
@@ -79,12 +93,13 @@ export class JuelMusic extends HTMLElement {
         if (this.drawing) return;
         this.drawing = true;
         const doc = this.ownerDocument;
+        const width = this.layoutWidth;
         const stage = doc.createElement("div");
-        stage.style.cssText = `position:absolute; left:-20000px; top:0; width:${StageWidth}px; visibility:hidden; pointer-events:none`;
+        stage.style.cssText = `position:absolute; left:-20000px; top:0; width:${width}px; visibility:hidden; pointer-events:none`;
         stage.setAttribute("aria-hidden", "true");
         try {
             (doc.body ?? doc.documentElement).append(stage);
-            const tunes = renderAbc(stage, this.abc, { responsive: "resize", add_classes: true, staffwidth: StageWidth - 20 }) ?? [];
+            const tunes = renderAbc(stage, this.abc, { responsive: "resize", add_classes: true, staffwidth: width - 20 }) ?? [];
             this.warnings = tunes.flatMap((t: { warnings?: string[] }) => t.warnings ?? []).map(w => w.replace(/<[^>]+>/g, ""));
             this.replaceChildren(...Array.from(stage.childNodes));
             const drew = !!this.querySelector("svg");

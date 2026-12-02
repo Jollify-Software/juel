@@ -39,6 +39,23 @@ K:D
 |DFA dAF|GBd gdB|</juel-music>
     </div>
 
+    <h3>A short tune on a small card</h3>
+    <p>Laid out at the default 740px it's a sliver; <code>layout-width="220"</code> fills the card.</p>
+    <div style="display:flex; gap:1rem">
+        <div class="card" style="width:220px; border:1px solid #ccc">
+            <juel-music id="card-default">X:4
+T:Scale
+K:C
+|CDEF GABc|</juel-music>
+        </div>
+        <div class="card" style="width:220px; border:1px solid #ccc">
+            <juel-music id="card-narrow" layout-width="220">X:4
+T:Scale
+K:C
+|CDEF GABc|</juel-music>
+        </div>
+    </div>
+
     <div class="hidden-slide">
         <juel-music id="hidden-tune">X:3
 T:Drawn while hidden
