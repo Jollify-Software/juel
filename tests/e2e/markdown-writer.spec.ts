@@ -191,6 +191,28 @@ test('writer: End and ArrowDown move by visual line inside a wrapped paragraph',
     expect(down).toBeLessThan(long.length);
 });
 
+// W1.3a (jollify DOCUMENT-ROUNDS-FIXES-PLAN): a list typed the ordinary way after Enter carried it on.
+const typeAfter = async (page: Page, id: string, start: string, keys: string) => {
+    await page.evaluate(([id, start]) => { (document.getElementById(id) as any).content = start; }, [id, start]);
+    await expect.poll(() => page.evaluate(id => (document.getElementById(id) as any).editorView.state.doc.length, id)).toBe(start.length);
+    await page.evaluate(([id, at]) => { const ed = document.getElementById(id) as any; ed.setCursor(Number(at)); ed.focus(); }, [id, String(start.length)]);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(keys);
+    return page.evaluate(id => (document.getElementById(id) as any).editorView.state.doc.toString(), id);
+};
+
+test('a list typed the ordinary way after Enter keeps one marker', async ({ page }) => {
+    await open(page);
+    for (const id of ['writer', 'plain']) {
+        expect(await typeAfter(page, id, '- one', '- two')).toBe('- one\n- two');
+        expect(await typeAfter(page, id, '* one', '- two')).toBe('* one\n* two');
+        expect(await typeAfter(page, id, '1. one', '2. two')).toBe('1. one\n2. two');
+        expect(await typeAfter(page, id, '- one\n  - inner', '- two')).toBe('- one\n  - inner\n  - two');
+        // The carry-on itself, and a dash inside the words, are as before.
+        expect(await typeAfter(page, id, '- one', 'two - three')).toBe('- one\n- two - three');
+    }
+});
+
 // Link text's contrast on `bg` with the app's light orange accent and the theme's text colour `text`.
 const linkContrast = (page: Page, text: string, bg: string) => page.evaluate(async ([text, bg]) => {
     document.documentElement.style.setProperty('--juel-accent', '#F4803C');
