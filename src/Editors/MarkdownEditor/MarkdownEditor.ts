@@ -10,6 +10,7 @@ import { FrontMatter, proseFont, writerLook } from './WriterLook';
 import { dividers, MarkdownDivider, setDividersEffect } from './Dividers';
 import { frontMatterChip, selectBody } from './FrontMatterChip';
 import { listCarryOn } from './ListCarryOn';
+import { codeCarryOn } from './CodeCarryOn';
 import { SuggestCallback, Suggestion, suggestionsExtension } from './Suggestions';
 import { MarkdownEditorEvents, MarkdownContentChanged, MarkdownCursor, MarkdownWarning } from './MarkdownEditorEvents';
 
@@ -203,6 +204,7 @@ export class JuelMarkdownEditor extends LitElement {
     return [
       this.writer ? [markdown({ extensions: FrontMatter }), writerLook()] : markdown(),
       listCarryOn(),
+      codeCarryOn(),
       this.prose ? proseFont() : [],
     ];
   }

@@ -213,6 +213,20 @@ test('a list typed the ordinary way after Enter keeps one marker', async ({ page
     }
 });
 
+test('code typed with its own spaces in a fenced block stays as typed', async ({ page }) => {
+    await open(page);
+    const lines = ['function total(items) {', '  let sum = 0;', '  for (const i of items) {', '    sum += i;', '  }', '  return sum;', '}'];
+    for (const id of ['writer', 'plain']) {
+        // Dev's keys: each line with its own leading spaces, Enter after each, the closing fence, then words.
+        const got = await typeAfter(page, id, '```js', [...lines, '```', 'After the code.'].join('\n'));
+        expect(got).toBe(['```js', ...lines, '```', 'After the code.'].join('\n'));
+        // Typing no spaces keeps the indent Enter carried on; a closing fence after it goes back to the fence's own.
+        expect(await typeAfter(page, id, '```\n    a', 'b\n```')).toBe('```\n    a\n    b\n```');
+        // Outside a code block, brackets still close themselves, as before.
+        expect(await typeAfter(page, id, 'Words', '(x')).toBe('Words\n(x)');
+    }
+});
+
 // Link text's contrast on `bg` with the app's light orange accent and the theme's text colour `text`.
 const linkContrast = (page: Page, text: string, bg: string) => page.evaluate(async ([text, bg]) => {
     document.documentElement.style.setProperty('--juel-accent', '#F4803C');
