@@ -83,6 +83,55 @@ test('the first click into a frame inside the view keeps the focus there', async
     await expect.poll(host).toBe(null);
 });
 
+// Taking the tabindex off while the focus was on a typing box inside the view's shadow root threw the focus out to
+// the page: in the Jollify app, the first click in a website's Writer after an edit on the page lost the typing
+// (rounds W1.1). The tabindex now waits until the focus is outside the view.
+test('the first click into a typing box inside the view keeps the focus there', async ({ page }) => {
+    await page.goto('examples/Menus/Menu/context-menu.html');
+    await page.waitForFunction(() => (window as any).exampleReady);
+    await page.evaluate(async () => {
+        customElements.define('x-typing', class extends HTMLElement {
+            constructor() {
+                super();
+                this.attachShadow({ mode: 'open' }).innerHTML = '<iframe srcdoc="<p contenteditable>Page</p>"></iframe><div contenteditable="true" style="min-height:40px">Words</div>';
+            }
+        });
+        customElements.define('x-blank', class extends HTMLElement {});
+        document.body.replaceChildren();
+        const router = document.createElement('juel-router') as any;
+        router.mode = 'memory';
+        router.routes = [{ path: '/', element: 'x-blank' }, { path: '/typing', element: 'x-typing' }];
+        const outside = document.createElement('button');
+        outside.id = 'outside';
+        outside.textContent = 'Outside';
+        document.body.append(outside, router);
+        await router.updateComplete;
+        await router.navigate('/typing');
+    });
+    const host = () => page.evaluate(() => document.querySelector('x-typing')!.getAttribute('tabindex'));
+    await expect.poll(host).toBe('-1');
+    // As in the app: an edit in the page's frame first (the tabindex waits), then the focus leaves the frame for
+    // the page's body, and only then the click in the typing box.
+    await page.frameLocator('x-typing iframe').locator('p').click();
+    await page.waitForTimeout(100);
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.waitForTimeout(100);
+    expect(await host()).toBe('-1');
+    await page.locator('x-typing div').click();
+    await page.waitForTimeout(200);
+    const deep = () => page.evaluate(() => {
+        let a = document.activeElement;
+        while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
+        return a?.tagName ?? null;
+    });
+    expect(await deep()).toBe('DIV');
+    await page.keyboard.type(' typed');
+    expect(await page.evaluate(() => document.querySelector('x-typing')!.shadowRoot!.querySelector('div')!.textContent)).toContain('typed');
+    // Out of the view: now it goes, so Tab gets back in.
+    await page.locator('#outside').click();
+    await expect.poll(host).toBe(null);
+});
+
 test('a tabindex the view set itself is left alone', async ({ page }) => {
     await page.goto('examples/Menus/Menu/context-menu.html');
     await page.waitForFunction(() => (window as any).exampleReady);

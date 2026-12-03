@@ -117,6 +117,18 @@ type TransitionKind = 'push' | 'replace' | 'sync';
 type TransitionCause = 'navigate' | 'popstate' | 'path' | 'refresh';
 
 export type FocusOnNavigate = 'view' | 'none';
+
+// Whether the focus is on the element or anywhere inside it, through shadow
+// roots and into a frame it holds (the frame element is the deepest the page
+// sees).
+function focusIsIn(element: Element): boolean {
+    let active: Element | null = document.activeElement;
+    while (active) {
+        if (active === element || element.contains(active)) return true;
+        active = active.shadowRoot?.activeElement ?? null;
+    }
+    return false;
+}
 export type ScrollOnNavigate = 'top' | 'none';
 export type AnnounceNavigation = 'title' | 'none';
 
@@ -663,7 +675,8 @@ export class JuelRouter extends NavigationBase {
             }
         }
 
-        if (this.focusOnNavigate !== 'none' && element) {
+        // Never move a focus that's already in the view (a control there took it as it rendered).
+        if (this.focusOnNavigate !== 'none' && element && !focusIsIn(element)) {
             const added = !element.hasAttribute('tabindex');
             if (added) element.setAttribute('tabindex', '-1');
             element.focus({ preventScroll: true });
@@ -680,16 +693,16 @@ export class JuelRouter extends NavigationBase {
                     document.removeEventListener('focusin', release, true);
                     // After the focus has landed, not while it's moving.
                     setTimeout(() => {
-                        // Not while the focus is in a frame inside the view:
-                        // taking the tabindex away then takes the focus out of
-                        // the frame (Chrome), so a first double-click on its
-                        // page lost the typing it had just started. The focus
-                        // next landing anywhere in this document lets it go (a
-                        // frame giving up the focus sends the view no focusout).
-                        const top = document.activeElement;
-                        let active = top;
-                        while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-                        if (top && element.contains(top) && active?.tagName === 'IFRAME') {
+                        // Not while the focus is anywhere in the view: taking
+                        // the tabindex away then throws the focus out of it in
+                        // Chrome, from a frame inside it (a first double-click
+                        // on the Jollify app's page lost the typing it had just
+                        // started) or from a typing box in its shadow root (the
+                        // first click in the Writer after an edit on the page).
+                        // The focus next landing anywhere in this document lets
+                        // it go (a frame giving up the focus sends the view no
+                        // focusout).
+                        if (focusIsIn(element)) {
                             element.addEventListener('focusout', release);
                             document.addEventListener('focusin', release, true);
                             return;
