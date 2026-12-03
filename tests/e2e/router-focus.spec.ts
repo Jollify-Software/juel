@@ -33,11 +33,12 @@ test('after a navigation, Tab still gets back into a shadow-root view once the f
     expect(await page.evaluate(() => document.querySelector('x-second')!.getAttribute('tabindex'))).toBe('-1');
 
     const walk: string[] = [];
-    for (let i = 0; i < 9; i++) {
+    // Twelve presses: headless Chrome on CI sometimes stops three or four times outside the page before coming back.
+    for (let i = 0; i < 12; i++) {
         await page.keyboard.press('Tab');
         walk.push(await focused());
     }
-    // Into the view, out of the page after Three (one or two stops outside it, by browser), and back in at One.
+    // Into the view, out of the page after Three (one to four stops outside it, by browser), and back in at One.
     expect(walk.slice(0, 4)).toEqual(['button One', 'button Two', 'button Three', 'body']);
     const back = walk.indexOf('button One', 4);
     expect(back, walk.join(' | ')).toBeGreaterThan(3);
