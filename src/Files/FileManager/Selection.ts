@@ -56,6 +56,16 @@ export class Selection {
         this.only(path);
     }
 
+    /**
+     * A touch tap. With several allowed and some already selected, it adds or removes one
+     * (a tap is how a phone ticks more); otherwise it's a click. In a single choice a tap
+     * always chooses: a file a picker selected for you (one just uploaded) stays chosen.
+     */
+    tap(path: string) {
+        if (this.mode === 'multiple' && this.chosen.size > 0) this.toggle(path);
+        else this.click(path);
+    }
+
     /** A checkbox: adds or removes one, keeping the others. */
     toggle(path: string) {
         this.focus = path;

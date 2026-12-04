@@ -80,6 +80,22 @@ describe('Selection', () => {
         expect([none.size, none.focus]).toEqual([0, 'b']);
     });
 
+    test('a tap: several allowed, it ticks more; a single choice, it always chooses (W4.3)', () => {
+        const several = make();
+        several.tap('a');
+        several.tap('c');
+        expect(several.paths).toEqual(['a', 'c']);
+        several.tap('a');
+        expect(several.paths).toEqual(['c']);
+        // A picker for one file selected the just-uploaded one; a tap on it keeps it chosen.
+        const single = make('single');
+        single.set(['d']);
+        single.tap('d');
+        expect(single.paths).toEqual(['d']);
+        single.tap('b');
+        expect(single.paths).toEqual(['b']);
+    });
+
     test('set selects only paths that are listed', () => {
         const s = make();
         s.set(['b', 'zz', 'd']);

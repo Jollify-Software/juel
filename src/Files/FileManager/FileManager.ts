@@ -830,7 +830,7 @@ export class JuelFileManager extends LitElement {
         if (this.renaming === record.path) return;
         if (this.pressed) { this.pressed = false; return; }
         const touch = (e as PointerEvent).pointerType === 'touch';
-        if (touch && this.selection.size > 0) this.selection.toggle(record.path);
+        if (touch) this.selection.tap(record.path);
         else this.selection.click(record.path, { toggle: e.ctrlKey || e.metaKey, range: e.shiftKey });
         this.selectionChanged();
         this.focusList();
