@@ -11,6 +11,7 @@ import { dividers, MarkdownDivider, setDividersEffect } from './Dividers';
 import { frontMatterChip, selectBody } from './FrontMatterChip';
 import { listCarryOn } from './ListCarryOn';
 import { codeCarryOn } from './CodeCarryOn';
+import { blockInsert } from './BlockInsert';
 import { SuggestCallback, Suggestion, suggestionsExtension } from './Suggestions';
 import { MarkdownEditorEvents, MarkdownContentChanged, MarkdownCursor, MarkdownWarning } from './MarkdownEditorEvents';
 
@@ -367,25 +368,19 @@ export class JuelMarkdownEditor extends LitElement {
   }
 
   /**
-   * Inserts `text` as a block of its own: after the cursor's line, with a
+   * Inserts `text` as a block of its own: after the cursor's line (before it
+   * when the cursor is at the start of a line with words on it), with a
    * blank line before and after, and the cursor placed at its end. For
-   * slides, tables, containers.
+   * slides, tables, containers. See `blockInsert`.
    */
   insertBlock(text: string) {
     const view = this.editorView;
     if (!view || this.readonly) return;
     const { state } = view;
-    const line = state.doc.lineAt(state.selection.main.head);
-    const at = line.length === 0 ? line.from : line.to;
-    // Exactly one blank line on each side, counting the newlines already there.
-    const behind = state.sliceDoc(Math.max(0, at - 2), at);
-    const ahead = state.sliceDoc(at, at + 2);
-    const before = at === 0 || behind === '\n\n' ? '' : behind.endsWith('\n') ? '\n' : '\n\n';
-    const after = ahead === '' ? '\n' : ahead === '\n\n' ? '' : ahead.startsWith('\n') ? '\n' : '\n\n';
-    const body = text.replace(/\n+$/, '');
+    const { at, insert, cursor } = blockInsert(state.doc.toString(), state.selection.main.head, text);
     view.dispatch({
-      changes: { from: at, insert: before + body + after },
-      selection: EditorSelection.cursor(at + before.length + body.length),
+      changes: { from: at, insert },
+      selection: EditorSelection.cursor(cursor),
       scrollIntoView: true,
       userEvent: 'input',
     });
