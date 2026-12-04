@@ -23,13 +23,16 @@ export const QuizStyles = css`
     .question > :last-child { margin-bottom: 0; }
     /* Check and OK are the buttons everyone presses: at least 44 px tall, a comfortable touch target. */
     juel-button.check, juel-button.ok { --button-min-height: 44px; }
+    /* Check and Reset take the quiz's text size: juel-button's words are otherwise 1rem whatever the quiz's size. */
+    .actions juel-button { --font-size: 1em; }
     .items { display: flex; flex-direction: column; gap: var(--quiz-gap); margin: 0 0 var(--quiz-gap); padding: 0; border: 0; }
     .item {
         display: flex; align-items: center; gap: 0.6em;
         padding: 0.4em 0.7em; border: 2px solid var(--quiz-border); border-radius: var(--quiz-radius);
         cursor: pointer;
     }
-    .item input { accent-color: var(--quiz-accent); width: 1.1em; height: 1.1em; margin: 0; flex: none; }
+    /* font-size: inherit, so 1.1em is the answer's size: a form control otherwise keeps the browser's own (about 13 px). */
+    .item input { font-size: inherit; accent-color: var(--quiz-accent); width: 1.1em; height: 1.1em; margin: 0; flex: none; }
     .item:focus-within { outline: 2px solid var(--quiz-accent); outline-offset: 2px; }
     .item .text > p { margin: 0; }
     .item .mark { margin-inline-start: auto; font-weight: 700; }
