@@ -86,11 +86,16 @@ describe('paths', () => {
         expect(() => checkPath('../a.png')).toThrow(FileStorageError);
     });
 
-    test('uniquePath counts on from an existing number', () => {
-        const taken = new Set(['a.png', 'a (2).png', 'folder']);
-        expect(uniquePath('a (2).png', p => taken.has(p))).toBe('a (3).png');
-        expect(uniquePath('folder', p => taken.has(p))).toBe('folder (2)');
-        expect(uniquePath('.hidden', p => p === '.hidden')).toBe('.hidden (2)');
+    test('uniquePath counts with a dash, never a space or brackets (W4.8)', () => {
+        const taken = new Set(['a.png', 'a-2.png', 'folder', 'images/logo.svg', 'report-2024.png']);
+        expect(uniquePath('a.png', p => taken.has(p))).toBe('a-3.png');
+        expect(uniquePath('images/logo.svg', p => taken.has(p))).toBe('images/logo-2.svg');
+        expect(uniquePath('folder', p => taken.has(p))).toBe('folder-2');
+        expect(uniquePath('.hidden', p => p === '.hidden')).toBe('.hidden-2');
+        // A number that is part of the name is kept, not counted on.
+        expect(uniquePath('report-2024.png', p => taken.has(p))).toBe('report-2024-2.png');
+        expect(uniquePath('a-2.png', p => taken.has(p))).toBe('a-2-2.png');
+        expect(uniquePath('free.png', p => taken.has(p))).toBe('free.png');
     });
 
     test('kinds and accept lists', () => {
@@ -162,13 +167,13 @@ describe('zip', () => {
         expect([name, files]).toEqual(['trip.zip', 2]);
         const to = new MemoryFileStorage({ files: { 'in/a.txt': 'different' } });
         const result = await unzipInto(to, zip, 'in');
-        expect(result).toEqual({ files: 2, renamed: [{ from: 'in/a.txt', to: 'in/a (2).txt' }], same: 0 });
-        expect((await to.list('in', { deep: true })).items.map(i => i.path)).toEqual(['in/day 2', 'in/empty', 'in/a (2).txt', 'in/a.txt', 'in/day 2/b.txt']);
-        expect(await (await to.read('in/a (2).txt')).text()).toBe('a');
+        expect(result).toEqual({ files: 2, renamed: [{ from: 'in/a.txt', to: 'in/a-2.txt' }], same: 0 });
+        expect((await to.list('in', { deep: true })).items.map(i => i.path)).toEqual(['in/day 2', 'in/empty', 'in/a-2.txt', 'in/a.txt', 'in/day 2/b.txt']);
+        expect(await (await to.read('in/a-2.txt')).text()).toBe('a');
         expect((await zipFolder(from, '')).name).toBe('files.zip');
         // Unpacking it again leaves what's there byte for byte alone (day 2/b.txt), and keeps both
         // where it differs (in/a.txt holds 'different').
-        expect(await unzipInto(to, zip, 'in')).toEqual({ files: 1, renamed: [{ from: 'in/a.txt', to: 'in/a (3).txt' }], same: 1 });
+        expect(await unzipInto(to, zip, 'in')).toEqual({ files: 1, renamed: [{ from: 'in/a.txt', to: 'in/a-3.txt' }], same: 1 });
         const fresh = new MemoryFileStorage();
         await unzipInto(fresh, zip, '');
         expect(await unzipInto(fresh, zip, '')).toEqual({ files: 0, renamed: [], same: 2 });

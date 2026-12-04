@@ -143,7 +143,7 @@ export interface IFileStorage {
     /** Removes a file, or a folder and everything in it. Returns the paths of the files that went. */
     remove(path: string): Promise<string[]>;
 
-    /** A free path like this one: `name (2).ext`, `name (3).ext`, … */
+    /** A free path like this one: `name-2.ext`, `name-3.ext`, … */
     uniquePath(path: string): Promise<string>;
     quota?(): Promise<StorageQuota>;
     /** Called on every change; returns a function that stops it. */

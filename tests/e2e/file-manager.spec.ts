@@ -163,7 +163,7 @@ test('new folder starts renamed; upload goes into the folder on show', async ({ 
     await command(page, 'upload').click();
     await menuItem(page, 'upload-files').click();
     await (await again).setFiles([{ name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from('different') }]);
-    await expect(row(page, 'Drafts/a (2).txt')).toBeVisible();
+    await expect(row(page, 'Drafts/a-2.txt')).toBeVisible();
     await expect(status(page)).toContainText('kept both');
 });
 
@@ -208,8 +208,8 @@ test('moves and copies with the folder chooser; duplicates', async ({ page }) =>
     await row(page, 'Data/sales.csv').click();
     await row(page, 'Data/sales.csv').locator('.more-actions').click();
     await menuItem(page, 'duplicate').click();
-    await expect(row(page, 'Data/sales (2).csv')).toBeVisible();
-    expect(await selected(page)).toEqual(['Data/sales (2).csv']);
+    await expect(row(page, 'Data/sales-2.csv')).toBeVisible();
+    expect(await selected(page)).toEqual(['Data/sales-2.csv']);
 });
 
 test('the chooser\'s primary button takes --juel-accent-contrast, white without it', async ({ page }) => {
@@ -533,7 +533,7 @@ test('pasting files puts them in the folder on show; a repeat keeps both; text i
     await expect(status(page)).toHaveText('Uploaded "image.png"');
     // A second screenshot has the same name.
     expect(await paste(page, [{ name: 'image.png', type: 'image/png', text: 'png-2' }])).toBe(true);
-    await expect(row(page, 'Pictures/image (2).png')).toBeVisible();
+    await expect(row(page, 'Pictures/image-2.png')).toBeVisible();
     await expect(status(page)).toContainText('kept both where names clashed');
     // Text isn't a file: the page's own paste goes ahead.
     expect(await paste(page, [], 'just words')).toBe(false);
@@ -789,12 +789,12 @@ test('Upload > Zip, unpacked: loose files go into a folder named after the zip; 
     expect(await exists(page, 'photos/sub/b.txt')).toBe(true);
     // Again: a new folder beside it.
     await input.setInputFiles({ name: 'photos.zip', mimeType: 'application/zip', buffer: await zipOf(page, { 'a.txt': 'A2' }) });
-    await expect(row(page, 'photos (2)')).toBeVisible();
+    await expect(row(page, 'photos-2')).toBeVisible();
     // A zip holding one folder: that folder, merged with what's there; a clash keeps both.
     await input.setInputFiles({ name: 'whatever.zip', mimeType: 'application/zip', buffer: await zipOf(page, { 'Styles/talk.css': 'h2 {}', 'Styles/new.css': 'p {}' }) });
-    await expect(status(page)).toContainText('kept both where names clashed: talk (2).css');
+    await expect(status(page)).toContainText('kept both where names clashed: talk-2.css');
     expect(await exists(page, 'Styles/new.css')).toBe(true);
-    expect(await exists(page, 'Styles/talk (2).css')).toBe(true);
+    expect(await exists(page, 'Styles/talk-2.css')).toBe(true);
     await expect(row(page, 'whatever')).toHaveCount(0);
 });
 
@@ -817,7 +817,7 @@ test('unpack in place (restoring a backup): no wrapping folder; same bytes are l
     expect(await exists(page, 'backup')).toBe(false);
     // The second time, everything is already there.
     expect(result.again).toBe('Unpacked 0 files from "backup.zip"; 2 already there');
-    expect(await exists(page, 'restored (2).txt')).toBe(false);
+    expect(await exists(page, 'restored-2.txt')).toBe(false);
 });
 
 test('a .zip in the storage has Extract in its menu; a broken one says so', async ({ page }) => {

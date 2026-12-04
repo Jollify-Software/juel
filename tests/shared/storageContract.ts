@@ -66,14 +66,14 @@ export const storageContract: ContractCase[] = [
             const first = await s.write('a.png', text('one'));
             equal((await s.write('a.png', text('one'))).outcome, 'same', 'same bytes');
             const both = await s.write('a.png', text('two'), { onConflict: 'keep-both' });
-            equal([both.outcome, both.record.path], ['renamed', 'a (2).png'], 'keep both');
-            equal((await s.write('a.png', text('three'), { onConflict: 'keep-both' })).record.path, 'a (3).png', 'keep both again');
+            equal([both.outcome, both.record.path], ['renamed', 'a-2.png'], 'keep both');
+            equal((await s.write('a.png', text('three'), { onConflict: 'keep-both' })).record.path, 'a-3.png', 'keep both again');
             await rejects(s.write('a.png', text('four'), { onConflict: 'fail' }), 'exists', 'fail');
             const replaced = await s.write('a.png', text('four'));
             equal(replaced.outcome, 'replaced', 'replace (the default)');
             equal(replaced.record.id, first.record.id, 'a replaced file keeps its id');
             equal(await (await s.read('a.png')).text(), 'four', 'replaced bytes');
-            equal(await s.uniquePath('a.png'), 'a (4).png', 'uniquePath');
+            equal(await s.uniquePath('a.png'), 'a-4.png', 'uniquePath');
             equal(await s.uniquePath('free.png'), 'free.png', 'uniquePath of a free path');
         },
     },
