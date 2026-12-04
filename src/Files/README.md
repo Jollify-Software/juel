@@ -186,7 +186,7 @@ in a document database can implement it unchanged:
 - `list(folder, { search, deep, sort, descending, accept, limit, cursor })`
   returns `{ items, next }`, a page at a time; folders come first;
 - `write` takes `onConflict`: `replace` (default), `keep-both`
-  (`name (2).ext`) or `fail`; the same bytes again write nothing (`same`);
+  (`name-2.ext`) or `fail`; the same bytes again write nothing (`same`);
 - `move` and `copy` never overwrite;
 - errors are `FileStorageError`s with a `code`: `not-found`, `exists`,
   `invalid-path`, `quota`, `offline`, `forbidden`, `conflict`, `unsupported`;

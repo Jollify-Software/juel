@@ -48,16 +48,20 @@ export function within(path: string, folder: string): boolean {
     return !folder || path === folder || path.startsWith(folder + '/');
 }
 
-/** The first of `name.ext`, `name (2).ext`, `name (3).ext`, … that `taken` says is free. */
+/**
+ * The first of `name.ext`, `name-2.ext`, `name-3.ext`, … that `taken` says is free. A dash, not
+ * ` (2)`: a space or a bracket in a name breaks a picture's address typed into Markdown
+ * (`![logo](images/logo (2).svg)` shows as words). The name as given is kept whole (`report-2024.png`
+ * → `report-2024-2.png`), so a number that was part of it is never taken for a count.
+ */
 export function uniquePath(path: string, taken: (path: string) => boolean): string {
     const p = normalise(path);
     if (!taken(p)) return p;
     const slash = p.lastIndexOf('/');
     const dot = p.lastIndexOf('.');
     const [stem, ext] = dot > slash + 1 ? [p.slice(0, dot), p.slice(dot)] : [p, ''];
-    const base = stem.replace(/ \(\d+\)$/, '');
     for (let n = 2; ; n++) {
-        const candidate = `${base} (${n})${ext}`;
+        const candidate = `${stem}-${n}${ext}`;
         if (!taken(candidate)) return candidate;
     }
 }
