@@ -5,7 +5,7 @@ import { Annotation, ChangeSet, Compartment, EditorSelection, EditorState, MapMo
 import { markdown } from '@codemirror/lang-markdown';
 import { Diagnostic, setDiagnostics } from '@codemirror/lint';
 import { redo, redoDepth, selectAll, undo, undoDepth } from '@codemirror/commands';
-import { openSearchPanel } from '@codemirror/search';
+import { findNext, openSearchPanel, SearchQuery, setSearchQuery } from '@codemirror/search';
 import { FrontMatter, proseFont, writerLook } from './WriterLook';
 import { dividers, MarkdownDivider, setDividersEffect } from './Dividers';
 import { frontMatterChip, selectBody } from './FrontMatterChip';
@@ -36,7 +36,7 @@ const External = Annotation.define<boolean>();
  * `replaceRanges([{ from, to, text }])`, `selectedText`,
  * `setWarnings(list)`, `setDividers([{ offset, label? }])`, `focus()`,
  * `undo()`, `redo()`, `undoDepth`, `redoDepth` (the editor's own history, for an
- * app that keeps one Undo across several editors), `selectAll()`, `openSearch()`.
+ * app that keeps one Undo across several editors), `selectAll()`, `openSearch(words?)`.
  *
  * Attributes: `readonly`; `writer`, an opt-in calmer look (headings bold, not
  * underlined; syntax marks dimmed; long lines soft-wrap; a leading `---` front-matter block read as
@@ -234,11 +234,18 @@ export class JuelMarkdownEditor extends LitElement {
     view.focus();
   }
 
-  /** Opens the find (and replace) panel. */
-  openSearch() {
+  /**
+   * Opens the find (and replace) panel. Given `words`, the panel opens with them
+   * in its Find box (any case) and the first match after the cursor is selected
+   * and scrolled into view: for an app's "find in every page" that opens a page.
+   */
+  openSearch(words?: string) {
     const view = this.editorView;
     if (!view) return;
     openSearchPanel(view);
+    if (!words) return;
+    view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: words, caseSensitive: false })) });
+    findNext(view);
   }
 
   /** The cursor's offset in the text (0-based). */
