@@ -144,7 +144,8 @@ test('the panel: Escape and a click outside close it', async ({ page }) => {
     await page.locator('#cart .toggle').click();
     await expect(panel(page)).toBeVisible();
     await expect(page.locator('#cart .empty')).toHaveText('Your basket is empty.');
-    await expect(page.locator('#cart .checkout')).toBeDisabled();
+    // An empty basket has no Checkout: a big button with nothing to check out, over the page (W7.10).
+    await expect(page.locator('#cart .checkout')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(panel(page)).toBeHidden();
     await page.locator('#cart .toggle').click();
