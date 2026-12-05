@@ -3535,8 +3535,8 @@ ${M3(this.code(e,t))}
                     <div class="total"><span>${this.totalLabel}</span>
                         <strong>${n(this.total)}${e.hasAnyAmount?` + ${this.anyAmountLabel}`:""}</strong></div>`:e0`<p class="empty">${this.emptyLabel}</p>`}
                 ${this.message?e0`<p class="message" role="alert">${this.message}</p>`:e3}
-                <button class="checkout" part="checkout" ?disabled=${!e.ready||this.busy} @click=${()=>this.checkout()}>
-                    ${this.busy?this.busyLabel:this.checkoutLabel}</button>
+                ${t.length?e0`<button class="checkout" part="checkout" ?disabled=${!e.ready||this.busy} @click=${()=>this.checkout()}>
+                    ${this.busy?this.busyLabel:this.checkoutLabel}</button>`:e3}
             </div>`}constructor(){super(...arguments),this.shop="",this.server="",this.currency="GBP",this.clear=!1,this.open=!1,this.postage="",this.label="Basket",this.checkoutLabel="Checkout",this.emptyLabel="Your basket is empty.",this.totalLabel="Total",this.anyAmountLabel="your donation",this.busyLabel="One moment\u2026",this.notSetUpLabel="This shop isn\u2019t taking payments yet.",this.soldOutLabel="Some things have just sold, so your basket has changed.",this.amountLabel="How much?",this.atLeastLabel="At least",this.atMostLabel="At most",this.collectLabel="Collect from the shop",this.postLabel="Post it to me",this.busy=!1,this.message="",this.version=0,this.delivery="collect",this.stockNow={},this.onStorage=e=>{this.basket&&e.key===this.basket.key&&(this.basket.load(),this.changed())},this.onDocumentClick=e=>{let t=e.composedPath();!this.open||t.includes(this)||t.some(e=>"JUEL-BUY-BUTTON"===e.tagName)||(this.open=!1)},this.onKey=e=>{if("Escape"===e.key&&this.open){var t;this.open=!1,null==(t=this.renderRoot.querySelector(".toggle"))||t.focus()}}}};eca.styles=em`
         :host {
             --cart-accent: #2563eb;

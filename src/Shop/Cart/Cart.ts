@@ -362,8 +362,8 @@ export class JuelCart extends LitElement {
                         <strong>${money(this.total)}${store.hasAnyAmount ? ` + ${this.anyAmountLabel}` : ''}</strong></div>`
                     : html`<p class="empty">${this.emptyLabel}</p>`}
                 ${this.message ? html`<p class="message" role="alert">${this.message}</p>` : nothing}
-                <button class="checkout" part="checkout" ?disabled=${!store.ready || this.busy} @click=${() => this.checkout()}>
-                    ${this.busy ? this.busyLabel : this.checkoutLabel}</button>
+                ${lines.length ? html`<button class="checkout" part="checkout" ?disabled=${!store.ready || this.busy} @click=${() => this.checkout()}>
+                    ${this.busy ? this.busyLabel : this.checkoutLabel}</button>` : nothing}
             </div>`;
     }
 }
