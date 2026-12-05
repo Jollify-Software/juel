@@ -11,7 +11,7 @@ export { readZip, writeZip, crc32, ZipError } from './Zip/Zip';
 export type { ZipEntry } from './Zip/Zip';
 export { entriesUnder, zipFolder, unzipInto, canSaveToDisk, saveToDirectory } from './Zip/Transfer';
 export { JuelFileManager } from './FileManager/FileManager';
-export type { FileView } from './FileManager/FileManager';
+export type { FileClash, FileView } from './FileManager/FileManager';
 export { JuelFileViewer } from './FileManager/FileViewer';
 export { JuelFilePicker } from './FileManager/FilePicker';
 export type { FilePickerOptions } from './FileManager/FilePicker';

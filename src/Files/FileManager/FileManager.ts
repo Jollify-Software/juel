@@ -92,6 +92,14 @@ export class JuelFileManager extends LitElement {
     @property({ attribute: false }) commands: FileCommand[] = [];
     /** Asks before something can't be undone; resolves true to go ahead. The default is Juel's message box. */
     @property({ attribute: false }) confirm: (title: string, text: string, action: string) => Promise<boolean> = confirmWithMessageBox;
+    /**
+     * What an upload (a drop, Upload or a paste) does when a file of the same name is already in the folder:
+     * `keep-both` (the default: the new one gets a free name, `logo-2.svg`), `replace`, or `ask`: `askClash` says
+     * which names are taken and offers Replace, Keep both or Cancel.
+     */
+    @property() clash: FileClash = 'keep-both';
+    /** Asks what to do with uploads whose names are taken (`clash="ask"`); resolves `replace`, `keep-both`, or null to upload nothing. The default is Juel's message box. */
+    @property({ attribute: false }) askClash: (names: string[]) => Promise<'replace' | 'keep-both' | null> = askClashWithMessageBox;
 
     @state() private items: FileRecord[] = [];
     @state() private next?: string;
@@ -602,20 +610,33 @@ export class JuelFileManager extends LitElement {
         }
     }
 
-    /** Uploads files (and makes empty folders) at paths relative to a folder. A clash keeps both. */
+    /** Uploads files (and makes empty folders) at paths relative to a folder. A clash does what `clash` says. */
     private async uploadItems(items: DroppedItem[], folder: string): Promise<FileRecord[]> {
         const storage = this.storage;
         if (!storage || !this.canWrite) return [];
         const added: FileRecord[] = [];
         const renamed: string[] = [];
+        const replaced: string[] = [];
         let files = 0;
         try {
             if (!await this.roomFor(items.reduce((n, item) => n + (item.file?.size ?? 0), 0))) return [];
+            let onConflict: 'replace' | 'keep-both' = this.clash === 'replace' ? 'replace' : 'keep-both';
+            if (this.clash === 'ask') {
+                const taken: string[] = [];
+                for (const item of items)
+                    if (item.file && (await storage.stat(join(folder, item.relative)))?.kind === 'file') taken.push(nameOf(join(folder, item.relative)));
+                if (taken.length) {
+                    const choice = await this.askClash(taken);
+                    if (!choice) { this.say('Nothing uploaded'); return []; }
+                    onConflict = choice;
+                }
+            }
             for (const item of items) {
                 const path = join(folder, item.relative);
                 if (!item.file) { added.push(await storage.makeFolder(path)); continue; }
-                const result = await storage.write(path, item.file, { onConflict: 'keep-both' });
+                const result = await storage.write(path, item.file, { onConflict });
                 if (result.outcome === 'renamed') renamed.push(result.record.name);
+                if (result.outcome === 'replaced') replaced.push(result.record.name);
                 added.push(result.record);
                 files++;
             }
@@ -626,6 +647,7 @@ export class JuelFileManager extends LitElement {
             const accept = this.accept.split(',').map(a => a.trim()).filter(Boolean);
             const hidden = added.filter(r => r.kind === 'file' && !accepts(accept, r));
             this.say(`Uploaded ${what}` + (renamed.length ? `; kept both where names clashed: ${renamed.join(', ')}` : '')
+                + (replaced.length ? `; replaced ${replaced.join(', ')}` : '')
                 + (hidden.length ? `. ${hidden.length === 1 ? `"${hidden[0].name}" isn't` : `${hidden.length} of them aren't`} shown here: this list shows only ${acceptWords(accept)}` : ''));
             if (added.length) this.dispatch('file-added', { records: added });
         } catch (error) {
@@ -1435,6 +1457,21 @@ function save(data: Blob, name: string) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+/** What an upload does when a name is taken (`<juel-file-manager clash>`). */
+export type FileClash = 'keep-both' | 'replace' | 'ask';
+
+/** Juel's message box for uploads whose names are taken: Replace, Keep both or Cancel. */
+async function askClashWithMessageBox(names: string[]): Promise<'replace' | 'keep-both' | null> {
+    const text = names.length === 1
+        ? `A file named "${names[0]}" already exists here. Replace it, or keep both (the new one gets a name of its own)?`
+        : `${names.length} files with these names already exist here: ${names.map(n => `"${n}"`).join(', ')}. Replace them, or keep both (the new ones get names of their own)?`;
+    const result = await MessageBoxModule.show({
+        title: names.length === 1 ? 'A file with this name already exists' : 'Files with these names already exist',
+        text, buttons: MessageBoxButtons.YesNoCancel, labels: { yes: 'Replace', no: 'Keep both', cancel: 'Cancel' },
+    }) as { status?: number } | undefined;
+    return result?.status === MessageBoxResultStatus.Yes ? 'replace' : result?.status === MessageBoxResultStatus.No ? 'keep-both' : null;
 }
 
 /** Juel's message box: `action` and Cancel. Resolves true to go ahead. */

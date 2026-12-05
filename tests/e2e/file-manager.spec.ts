@@ -167,6 +167,46 @@ test('new folder starts renamed; upload goes into the folder on show', async ({ 
     await expect(status(page)).toContainText('kept both');
 });
 
+test('clash="ask": a taken name asks first: Replace, Keep both or Cancel', async ({ page }) => {
+    await page.evaluate(() => { (document.getElementById('files') as any).clash = 'ask'; });
+    const text = async (path: string) => page.evaluate(async path => (await (document.getElementById('files') as any).storage.read(path)).text(), path);
+    const upload = async (body: string) => {
+        const chooser = page.waitForEvent('filechooser');
+        await command(page, 'upload').click();
+        await menuItem(page, 'upload-files').click();
+        await (await chooser).setFiles([{ name: 'notes.md', mimeType: 'text/markdown', buffer: Buffer.from(body) }]);
+    };
+    const button = (id: string) => page.locator(`#dialog-footer juel-button#${id}`);
+    // Cancel: nothing is uploaded, the file is as it was.
+    const before = await text('notes.md');
+    await upload('cancelled');
+    await expect(page.locator('#dialog-footer')).toContainText('Keep both');
+    await expect(page.getByText('A file named "notes.md" already exists here')).toBeVisible();
+    await button('cancel').click();
+    await expect(status(page)).toHaveText('Nothing uploaded');
+    expect(await text('notes.md')).toBe(before);
+    expect(await exists(page, 'notes-2.md')).toBe(false);
+    // Keep both: the new one gets a name of its own.
+    await upload('kept');
+    await button('no').click();
+    await expect(row(page, 'notes-2.md')).toBeVisible();
+    expect(await text('notes-2.md')).toBe('kept');
+    expect(await text('notes.md')).toBe(before);
+    // Replace: the file takes the new bytes, under its own name.
+    await upload('replaced');
+    await button('yes').click();
+    await expect(status(page)).toContainText('replaced notes.md');
+    expect(await text('notes.md')).toBe('replaced');
+    expect(await exists(page, 'notes-3.md')).toBe(false);
+    // A name that isn't taken doesn't ask.
+    const chooser = page.waitForEvent('filechooser');
+    await command(page, 'upload').click();
+    await menuItem(page, 'upload-files').click();
+    await (await chooser).setFiles([{ name: 'fresh.txt', mimeType: 'text/plain', buffer: Buffer.from('new') }]);
+    await expect(row(page, 'fresh.txt')).toBeVisible();
+    await expect(page.locator('#dialog-footer')).toHaveCount(0);
+});
+
 test('moves and copies with the folder chooser; duplicates', async ({ page }) => {
     await row(page, 'logo.png').click();
     await row(page, 'notes.md').click({ modifiers: ['Control'] });

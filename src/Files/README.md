@@ -103,6 +103,8 @@ adds or removes.
 | `details` | shows the details pane |
 | `commands` (property) | the page's own `FileCommand`s: `{ id, label, icon?, when?(records), run(records) }` |
 | `confirm` (property) | replaces the delete confirmation: `(title, text, action) => Promise<boolean>` |
+| `clash` | what an upload does when a file of the same name is already there: `keep-both` (default; the new one is `name-2.ext`), `replace`, or `ask` (a message box: Replace, Keep both, Cancel). `<juel-file-picker>` and `juel.files.pick({ clash })` pass it on |
+| `askClash` (property) | replaces the `ask` message box: `(names) => Promise<'replace' \| 'keep-both' \| null>` (null uploads nothing) |
 | `theme="dark"` | dark without a dark page (a page with `<html data-theme="dark">` gets it anyway) |
 
 Methods: `navigate(path)`, `select(paths)`, `reload()`, `startRename(path)`,
