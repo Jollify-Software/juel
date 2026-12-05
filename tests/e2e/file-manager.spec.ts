@@ -188,13 +188,13 @@ test('clash="ask": a taken name asks first: Replace, Keep both or Cancel', async
     expect(await exists(page, 'notes-2.md')).toBe(false);
     // Keep both: the new one gets a name of its own.
     await upload('kept');
-    await button('no').click();
+    await button('yes').click();
     await expect(row(page, 'notes-2.md')).toBeVisible();
     expect(await text('notes-2.md')).toBe('kept');
     expect(await text('notes.md')).toBe(before);
     // Replace: the file takes the new bytes, under its own name.
     await upload('replaced');
-    await button('yes').click();
+    await button('no').click();
     await expect(status(page)).toContainText('replaced notes.md');
     expect(await text('notes.md')).toBe('replaced');
     expect(await exists(page, 'notes-3.md')).toBe(false);

@@ -1469,9 +1469,10 @@ async function askClashWithMessageBox(names: string[]): Promise<'replace' | 'kee
         : `${names.length} files with these names already exist here: ${names.map(n => `"${n}"`).join(', ')}. Replace them, or keep both (the new ones get names of their own)?`;
     const result = await MessageBoxModule.show({
         title: names.length === 1 ? 'A file with this name already exists' : 'Files with these names already exist',
-        text, buttons: MessageBoxButtons.YesNoCancel, labels: { yes: 'Replace', no: 'Keep both', cancel: 'Cancel' },
+        // Keep both is the safe choice (the green button); Replace loses the file that's there (the red one).
+        text, buttons: MessageBoxButtons.YesNoCancel, labels: { yes: 'Keep both', no: 'Replace', cancel: 'Cancel' },
     }) as { status?: number } | undefined;
-    return result?.status === MessageBoxResultStatus.Yes ? 'replace' : result?.status === MessageBoxResultStatus.No ? 'keep-both' : null;
+    return result?.status === MessageBoxResultStatus.Yes ? 'keep-both' : result?.status === MessageBoxResultStatus.No ? 'replace' : null;
 }
 
 /** Juel's message box: `action` and Cancel. Resolves true to go ahead. */
