@@ -10,7 +10,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { FileRecord, IFileStorage } from '../Storage/IFileStorage';
 import { folderOf } from '../Storage/Paths';
-import { JuelFileManager } from './FileManager';
+import { FileClash, JuelFileManager } from './FileManager';
 import { icon } from './Icons';
 import { countLabel } from './Format';
 
@@ -26,6 +26,8 @@ export interface FilePickerOptions {
     rootLabel?: string;
     heading?: string;
     openLabel?: string;
+    /** What an upload does when a name is taken: `keep-both` (the default), `replace` or `ask`. */
+    clash?: FileClash;
 }
 
 @customElement('juel-file-picker')
@@ -54,6 +56,8 @@ export class JuelFilePicker extends LitElement {
     @property() heading = 'Choose a file';
     @property({ attribute: 'open-label' }) openLabel = 'Open';
     @property({ type: Boolean, reflect: true }) open = false;
+    /** What an upload does when a name is taken (`<juel-file-manager clash>`). */
+    @property() clash: FileClash = 'keep-both';
 
     @state() private chosen: FileRecord[] = [];
 
@@ -183,7 +187,7 @@ export class JuelFilePicker extends LitElement {
                         <button class="close" data-command="cancel-x" aria-label="Cancel" title="Cancel" @click=${this.cancel}>${icon('close')}</button>
                     </header>
                     <juel-file-manager browse exportparts="bar, crumbs, list, status, menu, empty, details, quota, search"
-                        .storage=${this.storage} .path=${this.path} root-label=${this.rootLabel} accept=${this.accept}
+                        .storage=${this.storage} .path=${this.path} root-label=${this.rootLabel} accept=${this.accept} clash=${this.clash}
                         selection-mode=${this.multiple ? 'multiple' : 'single'}
                         @path-changed=${(e: CustomEvent<{ path: string }>) => { this.path = e.detail.path; }}
                         @selection-changed=${this.onSelection} @file-open=${this.onFileOpen} @file-added=${this.onAdded}></juel-file-manager>
