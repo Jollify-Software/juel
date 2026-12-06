@@ -163,6 +163,20 @@ test('drawing: a rect by dragging, on the grid, with newAttributes, in the store
     expect(await page.evaluate(id => !!document.getElementById('plan')!.shadowRoot!.getElementById(id), s.id)).toBe(false);
 });
 
+test('drawing: a thin drag keeps its length, one grid step thick, not a square as a click makes', async ({ page }) => {
+    await open(page);
+    await tool(page, 'rect');
+    // Along a line: the height snaps to nothing (grid 20).
+    await drag(page, await at(page, 302, 398), await at(page, 383, 403));
+    const s = await lastShape(page);
+    expect([s.attrs.x, s.attrs.y, s.attrs.width, s.attrs.height]).toEqual(['300', '400', '80', '20']);
+    // Up the page, on one x: as long as the drag, one step wide.
+    await tool(page, 'rect');
+    await drag(page, await at(page, 498, 398), await at(page, 503, 322));
+    const t = await lastShape(page);
+    expect([t.attrs.x, t.attrs.y, t.attrs.width, t.attrs.height]).toEqual(['500', '320', '20', '80']);
+});
+
 test('drawing: a point snaps to a corner nearby before the grid', async ({ page }) => {
     await open(page);
     await tool(page, 'rect');
