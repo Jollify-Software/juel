@@ -611,7 +611,7 @@ export class JuelPlanEditor extends LitElement {
         this.gesture = undefined;
         if (g && this.serialize() !== this.known) this.restore(this.known);
         if (g && (g.kind === 'move' || g.kind === 'handle')) this.history?.discardPreview();
-        if (g) this.selected = g.before.filter(id => this.item(id));
+        if (g) this.select(g.before);
         this.marquee = null;
         this.snapMark = null;
         this.draft = this.draftBeforeTouch;

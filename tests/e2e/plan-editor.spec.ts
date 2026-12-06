@@ -437,4 +437,6 @@ test('plan editor: two fingers pinch to zoom and pan, and undo what the first fi
     expect(await svg()).toBe(text);
     expect(await attr(page, 'hall', 'x')).toBe(hallX);
     expect(await selection(page)).toEqual([]);
+    // …and the page was told: the last selection-changed names nothing.
+    await expect(page.locator('#log')).toHaveText('selected: (none)');
 });
