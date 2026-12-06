@@ -1,11 +1,11 @@
 // juel-colour `palette` and `recent`, on examples/Editors/Colour/colour.html.
 import { expect, test } from '@playwright/test';
 
-test('colour: without a palette, the built-in eight swatches and no Recent row', async ({ page }) => {
+test('colour: without a palette, the built-in nine swatches (W10.7: a yellow) and no Recent row', async ({ page }) => {
     await page.goto('examples/Editors/Colour/colour.html');
     await page.waitForFunction(() => (window as any).exampleReady);
     await page.locator('#picker .swatch').click();
-    await expect(page.locator('#picker .preset')).toHaveCount(8);
+    await expect(page.locator('#picker .preset')).toHaveCount(9);
     await expect(page.locator('#picker .recent')).toHaveCount(0);
 });
 
