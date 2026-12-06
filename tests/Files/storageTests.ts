@@ -113,6 +113,7 @@ describe('paths', () => {
         expect(acceptWords(['image/*', 'video/*', 'audio/*'])).toBe('pictures, videos and sounds');
         expect(acceptWords(['.csv'])).toBe('.csv files');
         expect(acceptWords(['image/*'])).toBe('pictures');
+        expect(acceptWords(['image/jpeg', 'image/png', 'image/webp'])).toBe('photos');
     });
 });
 
