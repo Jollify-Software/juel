@@ -681,13 +681,20 @@ export class JuelPlanEditor extends LitElement {
         }
     };
 
-    /** A rect or circle drag ended (`end` undefined: a click, which makes one two grid steps across). */
+    /**
+     * A rect or circle drag ended (`end` undefined: a click, which makes one two grid steps across). A rect dragged
+     * along one line (no height, or no width, once snapped) keeps its length and is one grid step thick: a thin drag
+     * isn't a click.
+     */
     private finishDrag(start: Point, end?: Point) {
         this.draft = null;
         this.snapMark = null;
-        const size = Math.max(this.grid, 1) * 2;
+        const step = Math.max(this.grid, 1), size = step * 2;
         if (this.tool === 'rect') {
-            const r = end && end.x !== start.x && end.y !== start.y ? rectFrom(start, end) : { x: start.x, y: start.y, width: size, height: size };
+            const r = !end || (end.x === start.x && end.y === start.y) ? { x: start.x, y: start.y, width: size, height: size }
+                : end.y === start.y ? { x: Math.min(start.x, end.x), y: start.y, width: Math.abs(end.x - start.x), height: step }
+                : end.x === start.x ? { x: start.x, y: Math.min(start.y, end.y), width: step, height: Math.abs(end.y - start.y) }
+                : rectFrom(start, end);
             this.create('rect', { x: fmt(r.x), y: fmt(r.y), width: fmt(r.width), height: fmt(r.height) });
         } else if (this.tool === 'circle') {
             const r = end ? Math.hypot(end.x - start.x, end.y - start.y) : 0;
