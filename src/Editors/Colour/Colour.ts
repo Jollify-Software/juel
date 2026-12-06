@@ -6,6 +6,9 @@ import '../../Buttons/Button/Button';
 // A dependency-free colour picker (replaces the @simonwep/pickr integration
 // this component originally used), built on the native <input type="color">
 // plus a hex field and a preset swatch row.
+/** The built-in presets: black, white, red, orange, yellow, green, blue, violet, pink. */
+export const ColourPresets = ['#000000', '#ffffff', '#e03131', '#f08c00', '#fab005', '#2f9e44', '#1971c2', '#7048e8', '#e64980'];
+
 @customElement("juel-colour")
 export class Colour extends LitElement {
 
@@ -87,6 +90,11 @@ export class Colour extends LitElement {
             --border-radius: 3px;
             --button-border-color: rgba(0, 0, 0, 0.15);
         }
+        /* A finger (a touch screen): presets as big as the swatch itself, five to a row. */
+        @media (pointer: coarse) {
+            .swatches { gap: 6px; max-width: 184px; }
+            .preset { --button-width: 32px; --button-height: 32px; --border-radius: 4px; }
+        }
     `;
 
     @property() context: any;
@@ -96,12 +104,12 @@ export class Colour extends LitElement {
     @state() private open = false;
     @state() private end = false;
 
-    private presets = ['#000000', '#ffffff', '#e03131', '#f08c00', '#2f9e44', '#1971c2', '#7048e8', '#e64980'];
+    private presets = ColourPresets;
 
     /**
-     * The swatches to offer instead of the built-in eight: colours, or
+     * The swatches to offer instead of the built-in nine: colours, or
      * `{ value, label }` to name one (a theme colour, the accent). Unset keeps
-     * the built-in eight.
+     * the built-in nine.
      */
     @property({ attribute: false }) palette?: (string | { value: string; label?: string })[];
     /** Recently used colours, a second row under "Recent" (the page keeps the list). */
