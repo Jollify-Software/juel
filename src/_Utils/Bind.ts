@@ -1,3 +1,6 @@
+// Adapted from autobind-decorator (https://github.com/andreypopp/autobind-decorator),
+// Copyright Andrey Popp and contributors, under the MIT licence.
+
 var constants;
 (function (constants) {
     constants.typeOfFunction = 'function';
