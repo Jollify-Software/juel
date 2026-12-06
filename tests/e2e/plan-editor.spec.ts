@@ -401,3 +401,40 @@ test('addPolygon: a shape from outside, as if drawn: newAttributes, selected, on
     expect(result.created).toEqual([result.id]);
     expect(result.afterUndo).toBe(false);
 });
+
+// DOCUMENT-ROUNDS-FIXES-PLAN W10.6 (Kerry): touch zoom and pan. Real touches through Chrome's input protocol.
+test('plan editor: two fingers pinch to zoom and pan, and undo what the first finger began', async ({ page }) => {
+    await open(page);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    // A move is handled at the next frame (Chrome lines pointermove up with frames): wait two.
+    const touch = async (type: string, points: [number, number][]) => {
+        await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+        await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    };
+    const viewBox = () => page.evaluate(() => document.getElementById('plan')!.shadowRoot!.querySelector('svg.view')!.getAttribute('viewBox')!.split(' ').map(Number));
+    const planAt = (x: number, y: number) => page.evaluate(([x, y]) => (document.getElementById('plan') as any).toPlan(x, y) as { x: number; y: number }, [x, y]);
+    const svg = () => page.evaluate(() => (document.getElementById('plan') as any).svg as string);
+    const text = await svg(), box = await viewBox(), hallX = await attr(page, 'hall', 'x');
+    const h = await centre(page, 'hall');
+    // The first finger presses the hall and drags it; a second finger comes down: the hall goes back.
+    await touch('touchStart', [[h.x, h.y]]);
+    await touch('touchMove', [[h.x + 40, h.y]]);
+    await touch('touchStart', [[h.x + 40, h.y], [h.x + 140, h.y]]);
+    expect(await attr(page, 'hall', 'x')).toBe(hallX);
+    const under = await planAt(h.x + 90, h.y);
+    // They spread to twice as far apart (about the same middle): twice the zoom.
+    await touch('touchMove', [[h.x - 10, h.y], [h.x + 190, h.y]]);
+    const zoomed = await viewBox();
+    expect(zoomed[2] / box[2]).toBeCloseTo(0.5, 2);
+    // They move together: the plan follows them.
+    await touch('touchMove', [[h.x + 20, h.y + 30], [h.x + 220, h.y + 30]]);
+    const now = await planAt(h.x + 120, h.y + 30);
+    expect(now.x).toBeCloseTo(under.x, 0);
+    expect(now.y).toBeCloseTo(under.y, 0);
+    await touch('touchEnd', []);
+    // Nothing in the plan changed, and nothing was chosen.
+    expect(await svg()).toBe(text);
+    expect(await attr(page, 'hall', 'x')).toBe(hallX);
+    expect(await selection(page)).toEqual([]);
+});
