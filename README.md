@@ -447,3 +447,7 @@ I have decided to make this project open source in the hope that others might fi
 
 In the future I think that these components could be extended into a Pro version which could be licensed.  
 My app is also using the [Blazor framework](https://dotnet.microsoft.com/en-us/apps/aspnet/web-apps/blazor) so I have created a bindings project that is used for JS interop between Blazor and my components.
+
+## Licence
+
+Juel is under the [MIT licence](LICENCE.md). Copyright (c) 2020-2026 Luke O'Brien.

@@ -1,5 +1,10 @@
 // @ts-nocheck
 
+// The loader below is Google's "dynamic library import" snippet for the Maps JavaScript API
+// (https://developers.google.com/maps/documentation/javascript/load-maps-js-api).
+// Copyright Google LLC. Licensed under the Apache License, Version 2.0
+// (https://www.apache.org/licenses/LICENSE-2.0).
+
 // Use the 'v' parameter to indicate the version to use (weekly, beta, alpha, etc.).
     // Add other bootstrap parameters as needed, using camel case.
 
