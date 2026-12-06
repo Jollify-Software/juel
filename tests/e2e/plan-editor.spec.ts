@@ -408,7 +408,7 @@ test('plan editor: two fingers pinch to zoom and pan, and undo what the first fi
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     // A move is handled at the next frame (Chrome lines pointermove up with frames): wait two.
-    const touch = async (type: string, points: [number, number][]) => {
+    const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', points: [number, number][]) => {
         await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
         await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     };
