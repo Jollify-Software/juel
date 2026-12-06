@@ -40,7 +40,8 @@ const HandlePx = 9;
  *   shapes and groups and those in storey groups (`<g data-fixture="level"
  *   data-level="n">`); each gets an `id` if it has none.
  * - **View:** a grid (`grid`, in plan units; every tenth line darker), zoom (wheel,
- *   `+`/`-`, `fit()` or `0`) and pan (drag with the middle button or with Space held).
+ *   `+`/`-`, `fit()` or `0`, two fingers pinching) and pan (drag with the middle button, with Space held,
+ *   or with two fingers). A second finger undoes what the first began: two fingers change nothing.
  * - **Storeys:** `level` shows one storey; the others are faint and can't be picked
  *   (tracing paper). An item's storey is its own `data-level`, its group's, or 0.
  *   New shapes go in the storey's group (made when there's none).
@@ -154,6 +155,10 @@ export class JuelPlanEditor extends LitElement {
         /** A move that began on a ghost: the ghost's id (committed as one 'draw'). */
         ghost?: string;
     };
+    /** Fingers down (touch pointers, on screen), the pinch they make, and the draft before the first one. */
+    private touches = new Map<number, Point>();
+    private pinch?: { distance: number; mid: Point };
+    private draftBeforeTouch: { points: Point[]; cursor?: Point } | null = null;
 
     connectedCallback(): void {
         super.connectedCallback();
@@ -546,6 +551,16 @@ export class JuelPlanEditor extends LitElement {
     private onPointerDown = (e: PointerEvent) => {
         // Not scrolled into view: the pointer's position was measured where the page is now.
         this.focus({ preventScroll: true });
+        if (e.pointerType === 'touch') {
+            this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (this.touches.size === 1) this.draftBeforeTouch = this.draft;
+            if (this.touches.size >= 2) {
+                if (this.touches.size === 2) this.startPinch();
+                (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+                e.preventDefault();
+                return;
+            }
+        }
         const raw = this.toPlan(e.clientX, e.clientY);
         const base = { start: raw, last: { dx: 0, dy: 0 }, moved: false, screen: { x: e.clientX, y: e.clientY }, additive: e.shiftKey, before: [...this.selected] };
         if (e.button === 1 || this.spaceDown) {
@@ -590,6 +605,35 @@ export class JuelPlanEditor extends LitElement {
         e.preventDefault();
     };
 
+    /** Two fingers down: what the first began is undone (a move, a reshape, a box, a drawing's point), and a pinch starts. */
+    private startPinch() {
+        const g = this.gesture;
+        this.gesture = undefined;
+        if (g && this.serialize() !== this.known) this.restore(this.known);
+        if (g && (g.kind === 'move' || g.kind === 'handle')) this.history?.discardPreview();
+        if (g) this.select(g.before);
+        this.marquee = null;
+        this.snapMark = null;
+        this.draft = this.draftBeforeTouch;
+        this.pinch = this.pinchNow();
+    }
+
+    /** The two fingers' distance apart and their midpoint, on screen. */
+    private pinchNow() {
+        const [a, b] = [...this.touches.values()];
+        return { distance: Math.hypot(a.x - b.x, a.y - b.y) || 1, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+    }
+
+    /** The fingers moved: the plan under their old midpoint follows it to the new one, zoomed as they spread or close. */
+    private pinchTo(next: { distance: number; mid: Point }) {
+        const was = this.pinch!, v = this.view, per = this.perPixel();
+        const at = this.toPlan(was.mid.x, was.mid.y);
+        const f = next.distance / was.distance;
+        const dx = (was.mid.x - next.mid.x) * per / f, dy = (was.mid.y - next.mid.y) * per / f;
+        this.view = { x: at.x + (v.x - at.x) / f + dx, y: at.y + (v.y - at.y) / f + dy, width: v.width / f, height: v.height / f };
+        this.pinch = next;
+    }
+
     /** A press with a drawing tool: a rect or circle starts, a polygon or polyline gets a point, a point is made. */
     private pointerDraw(e: PointerEvent, raw: Point, base: Omit<NonNullable<JuelPlanEditor['gesture']>, 'kind'>) {
         if (this.tool === 'polygon' || this.tool === 'polyline') {
@@ -615,6 +659,10 @@ export class JuelPlanEditor extends LitElement {
     }
 
     private onPointerMove = (e: PointerEvent) => {
+        if (e.pointerType === 'touch' && this.touches.has(e.pointerId)) {
+            this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (this.pinch) { if (this.touches.size >= 2) this.pinchTo(this.pinchNow()); return; }
+        }
         const g = this.gesture;
         const raw = this.toPlan(e.clientX, e.clientY);
         if (!g) {
@@ -660,6 +708,13 @@ export class JuelPlanEditor extends LitElement {
     };
 
     private onPointerUp = (e: PointerEvent) => {
+        if (e.pointerType === 'touch') {
+            this.touches.delete(e.pointerId);
+            if (this.pinch) {
+                if (this.touches.size < 2) this.pinch = undefined;
+                return;
+            }
+        }
         const g = this.gesture;
         this.gesture = undefined;
         if (!g) return;
