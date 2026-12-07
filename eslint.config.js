@@ -1,7 +1,6 @@
 import ts from '@typescript-eslint/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
 import functional from 'eslint-plugin-functional';
-import imprt from 'eslint-plugin-import'; // 'import' is ambiguous & prettier has trouble
 
 // eslint.config.js. `npm run lint` gates CI on errors; warnings are reported only (QUESTIONS §48.4, 2026-11-14).
 export default [
@@ -25,7 +24,6 @@ export default [
 
     plugins: {
       functional,
-      import: imprt,
       '@typescript-eslint': ts,
       ts,
     },
