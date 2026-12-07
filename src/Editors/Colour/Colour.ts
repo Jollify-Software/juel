@@ -61,6 +61,11 @@ export class Colour extends LitElement {
             left: auto;
             right: 0;
         }
+        /* Opened near the foot of a scrolling panel or the window: hang it above the swatch instead. */
+        .popup.up {
+            top: auto;
+            bottom: calc(100% + 4px);
+        }
         input[type="color"] {
             width: 100%;
             height: 40px;
@@ -103,6 +108,7 @@ export class Colour extends LitElement {
 
     @state() private open = false;
     @state() private end = false;
+    @state() private up = false;
 
     private presets = ColourPresets;
 
@@ -117,18 +123,28 @@ export class Colour extends LitElement {
 
     updated(changed: Map<string, unknown>) {
         if (!changed.has('open')) return;
-        if (!this.open) { this.end = false; return; }
-        // Does the popup (hung from the left) run past the window or a clipping ancestor (across shadow roots)?
+        if (!this.open) { this.end = false; this.up = false; return; }
+        // Does the popup (hung from the left, below the swatch) run past the window or a clipping ancestor (across
+        // shadow roots), sideways or below?
         const popup = this.shadowRoot?.querySelector('.popup') as HTMLElement | null;
         if (!popup) return;
         let right = document.documentElement.clientWidth;
+        let top = 0, bottom = document.documentElement.clientHeight;
         // eslint-disable-next-line @typescript-eslint/no-this-alias -- a walk up from this element, not an alias
         for (let n: Node | null = this; (n = n instanceof ShadowRoot ? n.host : (n as Element).parentNode ?? null);) {
             if (!(n instanceof Element)) continue;
-            if (/auto|scroll|hidden|clip/.test(getComputedStyle(n).overflowX)) right = Math.min(right, n.getBoundingClientRect().right);
+            const style = getComputedStyle(n);
+            const clips = (overflow: string) => /auto|scroll|hidden|clip/.test(overflow);
+            if (!clips(style.overflowX) && !clips(style.overflowY)) continue;
+            const rect = n.getBoundingClientRect();
+            if (clips(style.overflowX)) right = Math.min(right, rect.right);
+            if (clips(style.overflowY)) { top = Math.max(top, rect.top); bottom = Math.min(bottom, rect.bottom); }
         }
         const box = popup.getBoundingClientRect();
-        this.end = box.right > right && this.getBoundingClientRect().right - box.width >= 0;
+        const swatch = this.getBoundingClientRect();
+        this.end = box.right > right && swatch.right - box.width >= 0;
+        // Cut off below, with room above the swatch: open upward (a panel's last colour row).
+        this.up = box.bottom > bottom && swatch.top - 4 - box.height >= top;
     }
 
     private renderSwatch(p: string | { value: string; label?: string }) {
@@ -219,7 +235,7 @@ export class Colour extends LitElement {
         const hex = this.toHex(this.value);
         return html`
             <juel-button type="plain" class="swatch ${this.value ? '' : 'empty'}" style="--background-color: ${this.value}; --hover-background-color: ${this.value}" @click=${() => this.open = !this.open} button-label="Choose colour" title="Choose colour"></juel-button>
-            <div class="popup ${this.end ? 'end' : ''}" ?open=${this.open}>
+            <div class="popup ${this.end ? 'end' : ''} ${this.up ? 'up' : ''}" ?open=${this.open}>
                 <input type="color" .value=${hex} @input=${this.handleColorInput} />
                 <input type="text" .value=${hex} @change=${this.handleHexInput} />
                 <div class="swatches" part="palette">
