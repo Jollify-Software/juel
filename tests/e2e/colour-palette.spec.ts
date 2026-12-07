@@ -40,6 +40,28 @@ test('colour: the popup opens leftwards at a scrolling panel\'s right edge, and 
     expect((await inside('picker')).end).toBe(false);
 });
 
+test('colour: the popup opens upwards near a scrolling panel's foot, and downwards where it fits', async ({ page }) => {
+    await page.goto('examples/Editors/Colour/colour.html');
+    await page.waitForFunction(() => (window as any).exampleReady);
+    const at = (id: string) => page.evaluate(id => {
+        const el = document.getElementById(id)!;
+        const pop = el.shadowRoot!.querySelector('.popup')!;
+        const box = pop.getBoundingClientRect(), panel = document.getElementById('short')!.getBoundingClientRect();
+        return { up: pop.classList.contains('up'), top: Math.round(box.top), bottom: Math.round(box.bottom), swatch: Math.round(el.getBoundingClientRect().top), panelTop: Math.round(panel.top), panelBottom: Math.round(panel.bottom) };
+    }, id);
+    await page.locator('#low').scrollIntoViewIfNeeded();
+    await page.locator('#low .swatch').click();
+    await expect.poll(async () => (await at('low')).up).toBe(true);
+    const low = await at('low');
+    expect(low.bottom).toBeLessThanOrEqual(low.swatch);
+    expect(low.top).toBeGreaterThanOrEqual(low.panelTop);
+    expect(low.bottom).toBeLessThanOrEqual(low.panelBottom);
+    await page.keyboard.press('Escape');
+    await page.locator('#picker').scrollIntoViewIfNeeded();
+    await page.locator('#picker .swatch').click();
+    expect((await at('picker')).up).toBe(false);
+});
+
 test('colour: Escape closes the popup, and goes no further', async ({ page }) => {
     await page.goto('examples/Editors/Colour/colour.html');
     await page.waitForFunction(() => (window as any).exampleReady);
