@@ -40,7 +40,7 @@ test('colour: the popup opens leftwards at a scrolling panel\'s right edge, and 
     expect((await inside('picker')).end).toBe(false);
 });
 
-test('colour: the popup opens upwards near a scrolling panel's foot, and downwards where it fits', async ({ page }) => {
+test('colour: the popup opens upwards near a scrolling panel\'s foot, and downwards where it fits', async ({ page }) => {
     await page.goto('examples/Editors/Colour/colour.html');
     await page.waitForFunction(() => (window as any).exampleReady);
     const at = (id: string) => page.evaluate(id => {
