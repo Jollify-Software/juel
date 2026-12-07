@@ -3,7 +3,7 @@
 // names it. Clicking the name fires `front-matter-open` (the app opens its own
 // settings dialog); the chevron expands it to show the YAML, and collapses it
 // again. Putting the cursor inside the block (a search, arrowing in) shows it.
-import { EditorState, Extension, Facet, Prec, StateEffect, StateField, Transaction } from '@codemirror/state';
+import { EditorState, Extension, Facet, Prec, StateEffect, StateField, Text, Transaction } from '@codemirror/state';
 import { Decoration, DecorationSet, EditorView, WidgetType, keymap } from '@codemirror/view';
 import { lucideIcon } from '../../_Modules/Icons/Lucide';
 
@@ -16,7 +16,11 @@ const MaxLines = 500;
  * while it's unclosed (being typed).
  */
 export function frontMatterRange(state: EditorState): { from: number; to: number } | null {
-  const doc = state.doc;
+  return frontMatterIn(state.doc);
+}
+
+/** `frontMatterRange` for any text: the editor's, or a paste's. */
+function frontMatterIn(doc: Text): { from: number; to: number } | null {
   if (doc.lines < 2 || doc.line(1).text.trimEnd() !== '---') return null;
   for (let n = 2; n <= Math.min(doc.lines, MaxLines); n++) {
     const line = doc.line(n);
@@ -141,6 +145,18 @@ export function selectBody(view: EditorView): boolean {
 /** The writer's own edits at the keyboard or with the mouse; the editor's API (`replaceRange`…) uses plain `input`. */
 const WriterEdits = ['input.type', 'input.paste', 'input.drop', 'delete', 'move.drop'];
 
+/** A paste of one piece of text that starts with its own closed front-matter block, or null. */
+function pastedFrontMatter(tr: Transaction): { fromA: number; toA: number; text: Text; block: { from: number; to: number } } | null {
+  if (!tr.isUserEvent('input.paste')) return null;
+  let found: { fromA: number; toA: number; text: Text } | null = null;
+  let count = 0;
+  tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => { count++; found = { fromA, toA, text: inserted }; });
+  if (count !== 1 || !found) return null;
+  const piece: { fromA: number; toA: number; text: Text } = found;
+  const block = frontMatterIn(piece.text);
+  return block ? { ...piece, block } : null;
+}
+
 /**
  * While the chip is folded, the writer's own edits can't touch the front matter or the line break after it
  * (PERSONA-FIXES W3.4): typing over a selection that reaches into the chip keeps the chip and replaces only the
@@ -159,6 +175,23 @@ function guardChip(field: StateField<ChipState>) {
     // The body starts after the closing line's line break; with no body yet, at the end (a line break is added).
     const guard = Math.min(range.to + 1, start.doc.length);
     const gap = guard === range.to ? '\n' : '';
+    const pasted = pastedFrontMatter(tr);
+    if (pasted) {
+      // A paste that brings its own front matter (a whole deck copied from elsewhere, W12.6) brings its settings:
+      // over the whole body (Select all while folded) it replaces everything; elsewhere its block replaces the old
+      // one and the rest goes where it was pasted.
+      const { fromA, toA, text, block } = pasted;
+      const whole = fromA <= guard && toA === start.doc.length;
+      const rest = text.sliceString(Math.min(block.to + 1, text.length));
+      const changes = whole
+        ? start.changes({ from: 0, to: start.doc.length, insert: text })
+        : start.changes([
+          { from: 0, to: range.to, insert: text.sliceString(0, block.to) },
+          { from: Math.max(fromA, guard), to: Math.max(toA, guard), insert: rest ? gap + rest : '' },
+        ]);
+      const at = whole ? text.length : changes.mapPos(Math.max(toA, guard), 1);
+      return { changes, selection: { anchor: at }, scrollIntoView: true, userEvent: tr.annotation(Transaction.userEvent) };
+    }
     let touched = false;
     const changes: { from: number; to: number; insert: string }[] = [];
     tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
