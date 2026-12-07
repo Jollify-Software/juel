@@ -1,6 +1,6 @@
 import { LitElement, html, css } from 'lit';
 import * as d3 from 'd3';
-import cloud from 'd3-cloud';
+import CloudLayout, { type PlacedSprite } from 'd3-cloud';
 import { customElement, property } from 'lit/decorators';
 import { ArrayConverter } from '../../_Converters/ArrayConverter';
 
@@ -46,22 +46,32 @@ export class JuelWordCloud extends LitElement {
     if (svgContainer) {
       svgContainer.innerHTML = '';
     }
-console.log(this.words);
-    const layout = cloud()
+    // d3-cloud 2: make each word's sprite, then place them largest first. A word that doesn't fit
+    // inside width × height is left out (overflow off), as 1.x did.
+    const layout = new CloudLayout()
       .size([this.width, this.height])
-      .words(this.words.map(function(d) {
-        return {text: d, size: 10 + Math.random() * 90, test: "haha"};
-      }))
-      .padding(5)
-      .font('sans-serif')
-      .fontSize((d: any) => d.size)
-      .rotate(() => (~~(Math.random() * 2) * 90)) // 0 or 90 degrees
-      .on('end', (words: any[]) => this.draw(words));
+      .overflow(false);
 
-    layout.start();
+    const placed: PlacedSprite[] = [];
+    this.words
+      .map(text => ({ text, size: 10 + Math.random() * 90 }))
+      .sort((a, b) => b.size - a.size)
+      .forEach(word => {
+        const sprite = layout.getSprite(word.text, {
+          font: 'sans-serif',
+          size: word.size,
+          padding: 5,
+          rotate: ~~(Math.random() * 2) * 90, // 0 or 90 degrees
+        });
+        const result = sprite ? layout.place(sprite) : null;
+        if (result) placed.push(result);
+      });
+
+    this.draw(placed);
   }
 
-  draw(words: any[]) {
+  // Each word's x, y is the middle of its baseline, about the cloud's centre.
+  draw(words: PlacedSprite[]) {
     const svg = d3.select(this.shadowRoot)
       .select('svg')
       .attr('width', this.width)
