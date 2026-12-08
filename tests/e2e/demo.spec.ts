@@ -173,3 +173,30 @@ test('a target below a scrolling box\'s fold (still in the window) is scrolled i
     expect(await page.evaluate(() => (window as any).foldClicks)).toBe(1);
     expect(await page.evaluate(() => document.getElementById('fold-box')!.scrollTop)).toBeGreaterThan(0);
 });
+
+test('a drag whose captured handle is re-rendered mid-drag still releases at the window (a drag cover comes off)', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const w = window as any;
+        w.capUps = 0;
+        const make = () => {
+            const b = document.createElement('button');
+            b.id = 'cap-btn';
+            b.textContent = 'Handle';
+            b.style.cssText = 'position: fixed; top: 200px; left: 300px; z-index: 5';
+            b.addEventListener('pointerdown', (e: PointerEvent) => {
+                b.setPointerCapture(e.pointerId);
+                // As juel's trackDrag: a window listener waits for the release; the handle is replaced on the first move.
+                const up = (u: PointerEvent) => { if (u.pointerId !== e.pointerId) return; window.removeEventListener('pointerup', up, true); w.capUps++; };
+                window.addEventListener('pointerup', up, true);
+                b.addEventListener('pointermove', () => { if (b.isConnected) { b.remove(); document.body.append(make()); } }, { once: true });
+            });
+            return b;
+        };
+        document.body.append(make());
+    });
+    await page.evaluate(() => (window as any).juel.demo.play([{ drag: '#cap-btn', to: { dx: 0, dy: 40 }, timeout: 2000 }], { speed: 8 }));
+    await expect.poll(async () => (await ends(page)).length, { timeout: 15_000 }).toBe(1);
+    expect((await ends(page))[0]).toMatchObject({ result: 'finished' });
+    expect(await page.evaluate(() => (window as any).capUps)).toBe(1);
+});
