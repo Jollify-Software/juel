@@ -154,3 +154,22 @@ test('coach mode in a sandboxed frame: the agent says when the person clicks the
     await expect.poll(async () => (await ends(page)).length).toBe(1);
     expect((await ends(page))[0]).toMatchObject({ result: 'finished' });
 });
+
+test('a target below a scrolling box\'s fold (still in the window) is scrolled into view before the click', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const box = document.createElement('div');
+        box.id = 'fold-box';
+        box.style.cssText = 'position: fixed; top: 10px; left: 10px; width: 200px; height: 80px; overflow: auto; background: #eee; z-index: 5';
+        box.innerHTML = '<div style="height: 120px"></div><button id="fold-target">Below the fold</button><div style="height: 40px"></div>';
+        document.body.append(box);
+        (window as any).foldClicks = 0;
+        box.querySelector('#fold-target')!.addEventListener('click', () => (window as any).foldClicks++);
+    });
+    // The button is inside the window (top ~130 px) but under the box's fold (the box ends at 90 px).
+    await page.evaluate(() => (window as any).juel.demo.play([{ click: '#fold-target', timeout: 2000 }], { speed: 8 }));
+    await expect.poll(async () => (await ends(page)).length, { timeout: 15_000 }).toBe(1);
+    expect((await ends(page))[0]).toMatchObject({ result: 'finished' });
+    expect(await page.evaluate(() => (window as any).foldClicks)).toBe(1);
+    expect(await page.evaluate(() => document.getElementById('fold-box')!.scrollTop)).toBeGreaterThan(0);
+});
