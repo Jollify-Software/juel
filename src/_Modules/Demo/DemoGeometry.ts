@@ -82,12 +82,34 @@ export function isShown(el: Element): boolean {
     return check ? check.call(el, { visibilityProperty: true }) : true;
 }
 
-/** Scrolls `el` (and the frames it's in) just enough to show it. */
+/**
+ * Whether a scrolling (or clipping) ancestor of `el`, across shadow roots, cuts
+ * off part of it: a panel's last row below the panel's fold, say, though still
+ * inside the window.
+ */
+function clippedByAncestor(el: Element, r: DOMRect): boolean {
+    const view = windowOf(el);
+    for (let n: Node | null = el; (n = n instanceof ShadowRoot ? n.host : n.parentNode ?? null);) {
+        if (n.nodeType !== Node.ELEMENT_NODE) continue;
+        const e = n as Element;
+        if (e === e.ownerDocument.documentElement || e === e.ownerDocument.body) continue;
+        const style = view.getComputedStyle(e);
+        const clips = (overflow: string) => /auto|scroll|hidden|clip/.test(overflow);
+        const x = clips(style.overflowX), y = clips(style.overflowY);
+        if (!x && !y) continue;
+        const box = e.getBoundingClientRect();
+        if (y && (r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5)) return true;
+        if (x && (r.left < box.left - 0.5 || r.right > box.right + 0.5)) return true;
+    }
+    return false;
+}
+
+/** Scrolls `el` (and the frames it's in) just enough to show it: in the window, and in any scrolling box it's in. */
 export function bringIntoView(el: Element): void {
     const r = el.getBoundingClientRect();
     const win = windowOf(el);
     const outside = r.bottom < 0 || r.right < 0 || r.top > win.innerHeight || r.left > win.innerWidth;
-    if (outside || r.top < 0 || r.bottom > win.innerHeight) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (outside || r.top < 0 || r.bottom > win.innerHeight || clippedByAncestor(el, r)) el.scrollIntoView({ block: "nearest", inline: "nearest" });
     try {
         const frame = win.frameElement;
         if (frame) bringIntoView(frame);
