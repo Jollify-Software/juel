@@ -56,8 +56,8 @@ export class DemoPointer {
             this.toFrame(this.remotePressed, "move");
             return;
         }
-        if (this.captured) {
-            this.send(this.captured, "pointermove", page);
+        if (this.liveCapture()) {
+            this.send(this.captured!, "pointermove", page);
             this.send(this.captured, "mousemove", page);
             return;
         }
@@ -102,6 +102,16 @@ export class DemoPointer {
         this.dragSource = composedChain(hit.el).find(e => (e as HTMLElement).draggable === true && e.getAttribute("draggable") === "true") ?? null;
     }
 
+    /**
+     * The element with the pointer captured, or null. One that has left the page (a toolbar re-rendered its
+     * button mid-drag) has lost the capture, as in a browser: the release then goes to what's under the pointer
+     * and reaches the window (where a drag's own listeners and cover wait), not a detached button.
+     */
+    private liveCapture(): Element | null {
+        if (this.captured && !this.captured.isConnected) this.captured = null;
+        return this.captured;
+    }
+
     /** Lets the button go: up, then a click where it went down and came up on the same thing. */
     public up(detail = 1): void {
         if (!this.pressed) return;
@@ -116,7 +126,7 @@ export class DemoPointer {
             this.downEl = null;
             return;
         }
-        const captured = this.captured;
+        const captured = this.liveCapture();
         const hit = captured ? null : this.hit(this.at);
         const target = captured ?? hit?.el;
         if (target) {
@@ -148,7 +158,7 @@ export class DemoPointer {
             if (d.over) this.sendDrag(d.over, "dragleave", d.data);
             this.sendDrag(d.source, "dragend", d.data);
         } else if (this.pressed) {
-            const target = this.captured ?? this.downEl;
+            const target = this.liveCapture() ?? (this.downEl?.isConnected ? this.downEl : this.hit(this.at)?.el);
             if (target) this.send(target, "pointercancel", this.at);
         }
         this.pressed = false;
