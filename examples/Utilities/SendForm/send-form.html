@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <title>Send form — Juel Examples</title>
+    <script src="../../../dist/juel.js"></script>
+    <link rel="stylesheet" href="../../_Shared/examples.css" />
+</head>
+
+<body>
+    <h1>&lt;juel-send-form&gt;</h1>
+    <p>Wraps a form so it sends without leaving the page. A FormSubmit address sends to its AJAX twin; any other
+        address is posted to as it is. When it has been sent, the fields give way to the thank-you message; when it
+        can't be sent, it says why and keeps what was typed. Without JavaScript the form posts the ordinary way.
+        The form below is written as Jellyfish writes <code>::: form</code>; its address is a placeholder, so sending
+        it here shows FormSubmit's refusal.</p>
+
+    <juel-send-form id="contact">
+        <form class="form" data-form="contact" method="post" action="https://formsubmit.co/your-code-here" enctype="multipart/form-data" data-replyto="email">
+            <p>Write to us and we'll reply within two working days.</p>
+            <p class="form-field" data-field="text"><label for="form-contact-name">Your name</label><input type="text" id="form-contact-name" name="name" required></p>
+            <p class="form-field" data-field="email"><label for="form-contact-email">Your email</label><input type="email" id="form-contact-email" name="email" required></p>
+            <fieldset class="form-field" data-field="choice"><legend>About</legend><label><input type="radio" name="about" value="A visit" required> A visit</label><label><input type="radio" name="about" value="Something else" required> Something else</label></fieldset>
+            <p class="form-field" data-field="long"><label for="form-contact-message">Your message</label><textarea id="form-contact-message" name="message" rows="4" required></textarea></p>
+            <p class="form-field" data-field="file"><label for="form-contact-photo">A photo <span class="form-optional">(optional)</span></label><input type="file" id="form-contact-photo" name="photo"><small class="form-note">One file, up to 10 MB.</small></p>
+            <input type="hidden" name="_subject" value="New message from Hill School">
+            <input type="hidden" name="_template" value="table">
+            <input type="text" name="_honey" class="form-honey" style="display:none" tabindex="-1" autocomplete="off" aria-hidden="true">
+            <p class="form-send"><button type="submit">Send</button></p>
+            <p class="form-privacy">Your message is sent through FormSubmit (formsubmit.co), which emails it to us.</p>
+            <div class="form-thanks" role="status" hidden>
+                <p>Thank you. We'll reply within two working days.</p>
+            </div>
+        </form>
+    </juel-send-form>
+</body>
+
+</html>
