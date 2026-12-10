@@ -4,6 +4,7 @@ import { ifDefined } from 'lit/directives/if-defined.js';
 import { Subject } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import '../../Buttons/Button/Button';
+import { filterOptions } from './filterOptions';
 
 /** What an empty list says when its page gives no placeholder of its own. */
 const DefaultPlaceholder = 'Choose…';
@@ -46,7 +47,6 @@ export class JuelSelect extends LitElement {
   @property({ type: Boolean, reflect: true }) required: boolean = false;
 
   @state() private searchTerm: string = '';
-  @state() private filteredData: Array<any> = [];
   private searchSubject = new Subject<string>();
 
   @query('select') selectElement!: HTMLSelectElement;
@@ -108,12 +108,9 @@ export class JuelSelect extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this.filteredData = JSON.parse(JSON.stringify(this.data));
-
     // Subscribe to search input changes with debounce
     this.searchSubject.pipe(debounceTime(300)).subscribe(term => {
-      this.searchTerm = term.toLowerCase();
-      this.filterData();
+      this.searchTerm = term;
     });
   }
 
@@ -137,12 +134,6 @@ export class JuelSelect extends LitElement {
       bubbles: true,
       composed: true,
     }));
-  }
-
-  // New data (a select reused for another list): the options follow it,
-  // through the search in force.
-  protected willUpdate(changed: Map<PropertyKey, unknown>) {
-    if (changed.has('data') && this.isConnected) this.filterData();
   }
 
   // Set the select's value after its options have rendered: bound in the
@@ -200,20 +191,6 @@ export class JuelSelect extends LitElement {
     }));
   }
 
-  private filterData() {
-    const matches = (item: any) => {
-      return Object.keys(item).some(key => {
-        if (key === this.childrenField && Array.isArray(item[key])) {
-          item[key] = item[key].filter(matches);
-          return item[key].length > 0;
-        } else {
-          return String(item[key]).toLowerCase().includes(this.searchTerm);
-        }
-      });
-    };
-    this.filteredData = JSON.parse(JSON.stringify(this.data)).filter(matches);
-  }
-
   private renderOptionsList(data: Array<any>) {
     return data.map(item => {
       if (this.childrenField in item && Array.isArray(item[this.childrenField])) {
@@ -234,7 +211,8 @@ export class JuelSelect extends LitElement {
   }
 
   render() {
-    let data = this.filteredData.length > 0 ? this.filteredData : this.data;
+    // Filtered as it's drawn, so new data is never hidden behind an old search; only the options' text is searched.
+    const data = this.enableSearch ? filterOptions(this.data, this.searchTerm, this.textField, this.childrenField) : this.data;
 
     return html`
       ${this.label && !this.hideLabel
