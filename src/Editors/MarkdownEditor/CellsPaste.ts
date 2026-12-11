@@ -26,8 +26,11 @@ export function pasteCells(view: EditorView, text: string): boolean {
     const { from, to } = view.state.selection.main;
     for (let node: { name: string; parent: any } | null = syntaxTree(view.state).resolveInner(from, -1); node; node = node.parent)
         if (/^(FencedCode|CodeBlock|InlineCode)$/.test(node.name)) return false;
+    // A blank line on each side, or the text beside it would join the table (a line straight after it is read as one
+    // more row).
     const doc = view.state.doc, start = doc.lineAt(from), end = doc.lineAt(to);
-    const before = from > start.from ? '\n\n' : '', after = to < end.to ? '\n\n' : '';
+    const before = from > start.from ? '\n\n' : start.number > 1 && doc.line(start.number - 1).text.trim() ? '\n' : '';
+    const after = to < end.to ? '\n\n' : end.number < doc.lines && doc.line(end.number + 1).text.trim() ? '\n' : '';
     const insert = before + table + after;
     view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + before.length + table.length }, userEvent: 'input.paste', scrollIntoView: true });
     return true;
