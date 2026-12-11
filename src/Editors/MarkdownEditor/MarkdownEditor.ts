@@ -9,6 +9,7 @@ import { findNext, openSearchPanel, SearchQuery, setSearchQuery } from '@codemir
 import { FrontMatter, proseFont, writerLook } from './WriterLook';
 import { dividers, MarkdownDivider, setDividersEffect } from './Dividers';
 import { frontMatterChip, selectBody } from './FrontMatterChip';
+import { cellsPaste } from './CellsPaste';
 import { listCarryOn } from './ListCarryOn';
 import { codeCarryOn } from './CodeCarryOn';
 import { blockInsert } from './BlockInsert';
@@ -206,6 +207,7 @@ export class JuelMarkdownEditor extends LitElement {
       this.writer ? [markdown({ extensions: FrontMatter }), writerLook()] : markdown(),
       listCarryOn(),
       codeCarryOn(),
+      cellsPaste(),
       this.prose ? proseFont() : [],
     ];
   }
