@@ -7,11 +7,12 @@
 // rule (letters stretch with the bend), then each outline is simplified (WA0: a must, 1/500 em).
 //
 // Part 1 (night 44): the outline pipeline, the shapes Straight, Arch up, Arch down and Bulge, a fill and an
-// outline, and the recipe read back. Part 2: Pinch, Slant up, Slant down, Wave. The other shapes and finishes of §3
-// come in later parts.
+// outline, and the recipe read back. Part 2: Pinch, Slant up, Slant down, Wave. Part 3: Circle, Flag, Stairs, Fade
+// away, which completes §3's gallery of shapes. The finishes of §3 come in later parts.
 
-/** The shapes so far (§3's gallery; the rest follow). */
-export const WordArtShapes = ['straight', 'arch-up', 'arch-down', 'bulge', 'pinch', 'slant-up', 'slant-down', 'wave'] as const;
+/** The shapes: §3's gallery. */
+export const WordArtShapes = ['straight', 'arch-up', 'arch-down', 'circle', 'wave', 'flag', 'slant-up', 'slant-down',
+    'bulge', 'pinch', 'fade-away', 'stairs'] as const;
 export type WordArtShape = typeof WordArtShapes[number];
 
 /** What makes a Word art: saved in the picture, so Edit reopens it as words. */
@@ -21,7 +22,8 @@ export interface WordArtRecipe {
     /** The font family's name, as the font lists show it. */
     font: string;
     shape: WordArtShape;
-    /** How much of the shape, 0 (straight) to 1 (the most: an arch of half a circle, a bulge of double height, a pinch to half). */
+    /** How much of the shape, 0 (straight) to 1 (the most: an arch of half a circle, a circle all the way round but a
+     *  twelfth, a bulge of double height, a pinch to half, the far end of a fade away half as tall). */
     amount: number;
     /** The fill colour (any SVG colour). */
     fill: string;
@@ -150,9 +152,11 @@ export function bendContours(contours: Contour[], shape: WordArtShape, amount: n
     const { x0, y0, x1, y1 } = boxOf(contours);
     const width = x1 - x0 || 1, cx = (x0 + x1) / 2, middle = (y0 + y1) / 2;
     let move: (p: Point) => Point;
-    if (shape === 'arch-up' || shape === 'arch-down') {
-        const span = a * Math.PI, radius = width / span;
-        move = shape === 'arch-up'
+    if (shape === 'stairs') return stairs(contours, a, width, y1 - y0, x0);
+    if (shape === 'arch-up' || shape === 'arch-down' || shape === 'circle') {
+        // A circle is an arch up that goes further round: at 1, all the way but a twelfth, so the ends don't meet.
+        const span = shape === 'circle' ? a * 2 * Math.PI * 11 / 12 : a * Math.PI, radius = width / span;
+        move = shape !== 'arch-down'
             // A rainbow: the circle's centre below the words; the bottom of the words on it, the rest outward.
             ? ([x, y]) => { const t = ((x - x0) / width - 0.5) * span, r = radius + (y1 - y); return [cx + r * Math.sin(t), y1 + radius - r * Math.cos(t)]; }
             // A smile: the centre above; the top of the words on the circle, the rest outward.
@@ -165,12 +169,39 @@ export function bendContours(contours: Contour[], shape: WordArtShape, amount: n
         // Slant: each point raised (or lowered) by how far along it is; letters keep upright sides. 1: half the width.
         const rise = (shape === 'slant-up' ? -1 : 1) * a * width / 2;
         move = ([x, y]) => [x, y + rise * ((x - x0) / width - 0.5)];
+    } else if (shape === 'fade-away') {
+        // Fade away: the words seen in perspective, going away to the right. A true perspective (projective) map, so
+        // the near letters are wider and the far ones narrower as well as shorter; 1: the far end half as tall.
+        move = ([x, y]) => {
+            const t = (x - x0) / width, w = 1 + a * t;
+            return [x0 + width * (1 + a) * t / w, middle + (y - middle) / w];
+        };
+    } else if (shape === 'flag') {
+        // Flag: two waves, still at the left (the pole) and growing to the right (the free end); 1: as high as the
+        // letters there.
+        const height = y1 - y0;
+        move = ([x, y]) => { const t = (x - x0) / width; return [x, y - a * height * t * Math.sin(4 * Math.PI * t)]; };
     } else {
         // Wave: one full wave across the width, up then down; 1: as high as the letters.
         const height = y1 - y0;
         move = ([x, y]) => [x, y - a * height * Math.sin(2 * Math.PI * (x - x0) / width)];
     }
     return contours.map(c => c.map(move));
+}
+
+/** Stairs: each letter lifted whole by how far along it is, so the words climb in level steps; 1: the last letter a
+ *  whole letter-height above the first. A letter's holes (the inside of an O) move with the outline that holds them. */
+function stairs(contours: Contour[], a: number, width: number, height: number, x0: number): Contour[] {
+    const boxes = contours.map(c => boxOf([c]));
+    const area = (b: Box) => (b.x1 - b.x0) * (b.y1 - b.y0);
+    const holds = (o: Box, i: Box) => o.x0 <= i.x0 && o.y0 <= i.y0 && o.x1 >= i.x1 && o.y1 >= i.y1;
+    return contours.map((c, n) => {
+        // The biggest outline whose box holds this one's: itself, unless it is a hole.
+        let owner = boxes[n];
+        for (const b of boxes) if (area(b) > area(owner) && holds(b, boxes[n])) owner = b;
+        const lift = a * height * (((owner.x0 + owner.x1) / 2 - x0) / width - 0.5);
+        return c.map(([x, y]) => [x, y - lift] as Point);
+    });
 }
 
 /** Ramer–Douglas–Peucker on one closed outline: the fewest points within `tolerance` of it. */

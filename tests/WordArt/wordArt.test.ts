@@ -5,12 +5,15 @@ import { bendContours, layoutWords, pathContours, readWordArt, renderWordArt, si
 
 const boxGlyph = 'M0,0L500,0L500,700L0,700Z';
 const roundGlyph = 'M250,0Q500,0 500,350Q500,700 250,700C100,700 0,550 0,350Q0,0 250,0Z';
+const holedGlyph = 'M0,0L500,0L500,700L0,700ZM100,100L100,600L400,600L400,100Z';
 const font: WordArtFont = {
     unitsPerEm: 1000, ascender: 800, descender: -200,
-    shape: text => [...text].map(ch => ({ path: ch === ' ' ? '' : ch === 'O' ? roundGlyph : boxGlyph, advance: 600 })),
+    shape: text => [...text].map(ch => ({ path: ch === ' ' ? '' : ch === 'O' ? roundGlyph : ch === '8' ? holedGlyph : boxGlyph, advance: 600 })),
 };
 const recipe = (over: Partial<WordArtRecipe> = {}): WordArtRecipe => ({ lines: ['Summer Fair'], font: 'Lato', shape: 'straight', amount: 0.5, fill: '#c0392b', ...over });
 const centreY = (c: [number, number][]) => c.reduce((s, p) => s + p[1], 0) / c.length;
+const centreX = (c: [number, number][]) => c.reduce((s, p) => s + p[0], 0) / c.length;
+const width = (c: [number, number][]) => Math.max(...c.map(p => p[0])) - Math.min(...c.map(p => p[0]));
 const height = (c: [number, number][]) => Math.max(...c.map(p => p[1])) - Math.min(...c.map(p => p[1]));
 const pathOf = (svg: string) => /<path d="([^"]*)"/.exec(svg)![1];
 
@@ -82,6 +85,39 @@ describe('word art outlines', () => {
         const flat = layoutWords(['ABCDEFGH'], font);
         expect(centreY(waved[1])).toBeLessThan(centreY(flat[1]) - 5);
         expect(centreY(waved[6])).toBeGreaterThan(centreY(flat[6]) + 5);
+    });
+
+    test('circle goes nearly all the way round: the ends close together, below the middle', () => {
+        const letters = layoutWords(['ABCDEFGH'], font);
+        const round = bendContours(letters, 'circle', 1);
+        const all = round.flat(), ratio = height(all) / width(all);
+        expect(ratio).toBeGreaterThan(0.8);
+        expect(ratio).toBeLessThan(1.25);
+        expect(width(all)).toBeLessThan(width(letters.flat()) * 0.75);
+        expect(centreY(round[0])).toBeGreaterThan(centreY(round[3]) + 50);
+        expect(centreX(round[0])).toBeLessThan(centreX(round[7]));
+    });
+
+    test('flag stays still at the pole and waves most at the free end', () => {
+        const flat = layoutWords(['ABCDEFGH'], font), flag = bendContours(flat, 'flag', 1);
+        const moved = (i: number) => Math.abs(centreY(flag[i]) - centreY(flat[i]));
+        expect(moved(6)).toBeGreaterThan(5);
+        expect(moved(6)).toBeGreaterThan(2 * moved(1));
+    });
+
+    test('fade away: the far letter shorter and narrower than the near one', () => {
+        const faded = bendContours(layoutWords(['ABCDE'], font), 'fade-away', 1);
+        expect(height(faded[4])).toBeLessThan(height(faded[0]) * 0.8);
+        expect(width(faded[4])).toBeLessThan(width(faded[0]) * 0.8);
+    });
+
+    test('stairs: each letter higher than the last, every letter level, holes moved with their letter', () => {
+        const flat = layoutWords(['A8CDE'], font), climbed = bendContours(flat, 'stairs', 1);
+        expect(climbed).toHaveLength(6);
+        const outers = [0, 1, 3, 4, 5];
+        for (let n = 1; n < outers.length; n++) expect(centreY(climbed[outers[n]])).toBeLessThan(centreY(climbed[outers[n - 1]]) - 5);
+        flat.forEach((c, i) => expect(height(climbed[i])).toBeCloseTo(height(c), 6));
+        expect(centreY(flat[1]) - centreY(climbed[1])).toBeCloseTo(centreY(flat[2]) - centreY(climbed[2]), 6);
     });
 
     test('simplifying keeps a box a box and drops points on a straight edge', () => {
