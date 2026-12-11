@@ -209,9 +209,45 @@ describe('word art pictures', () => {
         expect(viewBox(glow)[2]).toBeCloseTo(viewBox(renderWordArt(recipe(), font))[2] + 20, 1);
     });
 
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==';
+
+    test('a picture fill covers the letters over the fill colour, and is saved once', () => {
+        const svg = renderWordArt(recipe({ gradient: { to: 'gold', angle: 0 }, picture: { href: png }, stripes: { colour: 'white', width: 0.05, angle: 0 } }), font);
+        const id = /<pattern id="(word-art-\w+)-picture" patternUnits="userSpaceOnUse"/.exec(svg)![1];
+        expect(svg).toMatch(new RegExp(`<image id="${id}-picture-image" href="${png.replace(/[+/]/g, '\\$&')}" x="0" y="0" width="[\\d.]+" height="[\\d.]+" preserveAspectRatio="xMidYMid slice"/>`));
+        // The pattern's tile starts at the letters' box; its image at the tile's own corner, so it covers every line.
+        expect(svg).toMatch(new RegExp(`<pattern id="${id}-picture" patternUnits="userSpaceOnUse" x="${viewBox(svg)[0] + 1}" y="${viewBox(svg)[1] + 1}"`));
+        const layers = uses(svg);
+        // Back to front: the letters (gradient), the picture, the stripes.
+        expect(layers.at(-3)).toContain(`fill="url(#${id}-fill)"`);
+        expect(layers.at(-2)).toBe(`<use href="#${id}" fill="url(#${id}-picture)"/>`);
+        expect(layers.at(-1)).toContain('-stripes)');
+        expect(svg.split(png)).toHaveLength(2);
+        expect(readWordArt(svg)!.picture).toEqual({ href: png });
+    });
+
+    test('a 3D edge is a solid run of copies going back at its angle, in front of the shadow', () => {
+        const svg = renderWordArt(recipe({ edge: { colour: '#7a1f16', depth: 0.06, angle: 90 }, shadow: { kind: 'hard', colour: '#000', x: 0.1, y: 0.1 } }), font);
+        const layers = uses(svg);
+        expect(layers).toHaveLength(1 + 6 + 1);
+        expect(layers[0]).toContain('fill="#000"');
+        expect(layers[1]).toContain('fill="#7a1f16"');
+        expect(layers[1]).toContain('translate(0 6)');
+        expect(layers[6]).toContain('translate(0 1)');
+        const plain = viewBox(renderWordArt(recipe(), font)), deep = viewBox(renderWordArt(recipe({ edge: { colour: '#000', depth: 0.3, angle: 180 } }), font));
+        expect(deep[0]).toBeCloseTo(plain[0] - 30, 1);
+        expect(deep[2]).toBeCloseTo(plain[2] + 30, 1);
+    });
+
+    test('a damaged picture fill reads as null', () => {
+        const svg = renderWordArt(recipe({ picture: { href: png } }), font);
+        expect(readWordArt(svg.replace(/<image [^>]*\/>/, ''))).toBeNull();
+    });
+
     test('every finish together reads back unchanged', () => {
         const r = recipe({ shape: 'flag', outline: { colour: 'navy', width: 0.02 }, gradient: { to: 'gold', angle: 45 },
-            secondOutline: { colour: 'white', width: 0.03 }, stripes: { colour: 'red', width: 0.04, angle: -45 }, shadow: { kind: 'block', colour: '#111', x: 0.05, y: 0.05 }, glow: { colour: 'pink', size: 0.05 } });
+            secondOutline: { colour: 'white', width: 0.03 }, stripes: { colour: 'red', width: 0.04, angle: -45 }, shadow: { kind: 'block', colour: '#111', x: 0.05, y: 0.05 }, glow: { colour: 'pink', size: 0.05 },
+            picture: { href: png }, edge: { colour: '#400', depth: 0.04, angle: 45 } });
         const svg = renderWordArt(r, font);
         expect(readWordArt(svg)).toEqual(r);
         expect(svg).not.toMatch(/NaN|Infinity/);

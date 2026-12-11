@@ -10,7 +10,7 @@
 // outline, and the recipe read back. Part 2: Pinch, Slant up, Slant down, Wave. Part 3: Circle, Flag, Stairs, Fade
 // away, which completes §3's gallery of shapes. Part 4: the finishes a gradient, a second outline, a shadow (hard, long
 // block, soft) and a glow, all drawn as shapes rather than SVG filters (WA0: a filter turns into a picture in print).
-// Part 5: stripes over the fill. A picture fill and a 3D edge come in later parts.
+// Part 5: stripes over the fill. Part 6: a picture fill and a 3D edge, which complete §3's finishes.
 
 /** The shapes: §3's gallery. */
 export const WordArtShapes = ['straight', 'arch-up', 'arch-down', 'circle', 'wave', 'flag', 'slant-up', 'slant-down',
@@ -35,6 +35,12 @@ export interface WordArtRecipe {
     gradient?: { to: string; angle: number };
     /** Stripes of `colour` over the fill, each stripe and each gap `width` ems wide, at `angle` degrees (0: upright). */
     stripes?: { colour: string; width: number; angle: number };
+    /** A picture filling the letters, over the fill colour (which shows through where the picture is clear): it covers
+     *  the words' box, cropped to keep its shape. `href` should be the picture itself as a `data:` address: a Word art is
+     *  shown as a picture, and a picture can't fetch another file. Saved once in the picture, not again in the recipe. */
+    picture?: { href: string };
+    /** A 3D edge: the letters `depth` ems deep, going back at `angle` degrees (0: to the right, 90: down), in `colour`. */
+    edge?: { colour: string; depth: number; angle: number };
     /** A second outline, outside the first. Width in ems, beyond the first. */
     secondOutline?: { colour: string; width: number };
     /** A shadow, `x` and `y` its offset in ems: `hard` one copy, `block` a solid run of copies out to the offset (a
@@ -259,7 +265,9 @@ export const WordArtNamespace = 'https://jollify.app/ns/word-art';
 const SpreadCopies = 5;
 /** Each such copy's strength: five together are as strong as 0.67 of the colour where they all overlap. */
 const SpreadOpacity = '0.2';
-/** The most copies a block shadow is drawn with. */
+/** What the recipe in the metadata says in place of a picture fill's `href`: the picture is in the `<image>` once. */
+const PictureInImage = '#picture';
+/** The most copies a block shadow or a 3D edge is drawn with. */
 const BlockCopies = 40;
 
 /** A short name for the picture's own parts, from what it draws (so two pictures on one page don't share by chance). */
@@ -283,22 +291,27 @@ export function renderWordArt(recipe: WordArtRecipe, font: WordArtFont): string 
     const sx = shadow ? (shadow.x || 0) * EmSize : 0, sy = shadow ? (shadow.y || 0) * EmSize : 0;
     // A soft shadow spreads by a third of its offset's length.
     const soft = shadow?.kind === 'soft' ? Math.hypot(sx, sy) / 3 : 0;
+    const depth = recipe.edge && recipe.edge.depth > 0 ? recipe.edge.depth * EmSize : 0;
+    const ea = (recipe.edge?.angle || 0) * Math.PI / 180, ex = depth * Math.cos(ea), ey = depth * Math.sin(ea);
     const box = boxOf(contours), pad = outer / 2 + glow + 1;
-    // The shadow's copy reaches its offset, spread by `soft`; the picture holds the letters and it.
-    const x = box.x0 - pad + Math.min(0, sx - soft), y = box.y0 - pad + Math.min(0, sy - soft);
-    const right = box.x1 + pad + Math.max(0, sx + soft), bottom = box.y1 + pad + Math.max(0, sy + soft);
+    // The shadow's copy reaches its offset, spread by `soft`, and the 3D edge its depth; the picture holds them all.
+    const x = box.x0 - pad + Math.min(0, sx - soft, ex), y = box.y0 - pad + Math.min(0, sy - soft, ey);
+    const right = box.x1 + pad + Math.max(0, sx + soft, ex), bottom = box.y1 + pad + Math.max(0, sy + soft, ey);
     const w = right - x, h = bottom - y;
     const d = contours.map(c => `M${c.map(([px, py]) => `${round(px)} ${round(py)}`).join('L')}Z`).join('');
     const words = recipe.lines.join(' ');
+    const picture = recipe.picture?.href ? recipe.picture : undefined;
+    // A picture fill is saved once, in its <image>; the recipe says where.
+    const saved = picture ? { ...recipe, picture: { ...picture, href: PictureInImage } } : recipe;
     const head = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${round(x)} ${round(y)} ${round(w)} ${round(h)}" width="${round(w)}" height="${round(h)}" role="img">`
         + `<title>${escapeXml(words)}</title>`
-        + `<metadata><word-art xmlns="${WordArtNamespace}">${escapeXml(JSON.stringify(recipe))}</word-art></metadata>`;
+        + `<metadata><word-art xmlns="${WordArtNamespace}">${escapeXml(JSON.stringify(saved))}</word-art></metadata>`;
     const outline = stroke ? ` stroke="${escapeXml(recipe.outline!.colour)}" stroke-width="${round(stroke)}" stroke-linejoin="round" paint-order="stroke"` : '';
     const stripe = recipe.stripes && recipe.stripes.width > 0 ? recipe.stripes.width * EmSize : 0;
-    if (!second && !glow && !shadow && !recipe.gradient && !stripe) return `${head}<path d="${d}" fill="${escapeXml(recipe.fill)}" fill-rule="nonzero"${outline}/></svg>`;
+    if (!second && !glow && !shadow && !recipe.gradient && !stripe && !picture && !depth) return `${head}<path d="${d}" fill="${escapeXml(recipe.fill)}" fill-rule="nonzero"${outline}/></svg>`;
 
-    // With finishes: the outline is drawn once in <defs>, and each layer (back to front: glow, shadow, second
-    // outline, the letters) is a <use> of it. Shapes only, no filters, so print keeps them sharp (WA0).
+    // With finishes: the outline is drawn once in <defs>, and each layer (back to front: glow, shadow, 3D edge, second
+    // outline, the letters, a picture, stripes) is a <use> of it. Shapes only, no filters, so print keeps them sharp (WA0).
     const id = `word-art-${shortHash(d + JSON.stringify(recipe))}`;
     const use = (paint: string, width: number, extra = '') =>
         `<use href="#${id}" fill="${paint}" stroke="${paint}" stroke-width="${round(width)}" stroke-linejoin="round"${extra}/>`;
@@ -315,9 +328,9 @@ export function renderWordArt(recipe: WordArtRecipe, font: WordArtFont): string 
         // Faint copies, widest first: where they overlap near the letters the glow is strongest.
         for (let k = SpreadCopies; k >= 1; k--) layers += use(colour, outer + 2 * glow * k / SpreadCopies, ` opacity="${SpreadOpacity}"`);
     }
+    const at = (dx: number, dy: number) => ` transform="translate(${round(dx)} ${round(dy)})"`;
     if (shadow) {
         const colour = escapeXml(shadow.colour);
-        const at = (dx: number, dy: number) => ` transform="translate(${round(dx)} ${round(dy)})"`;
         if (shadow.kind === 'hard') layers += use(colour, outer, at(sx, sy));
         else if (shadow.kind === 'block') {
             const steps = Math.min(BlockCopies, Math.max(1, Math.ceil(Math.max(Math.abs(sx), Math.abs(sy)))));
@@ -326,8 +339,21 @@ export function renderWordArt(recipe: WordArtRecipe, font: WordArtFont): string 
             for (let k = SpreadCopies; k >= 1; k--) layers += use(colour, outer + 2 * soft * k / SpreadCopies, `${at(sx, sy)} opacity="${SpreadOpacity}"`);
         }
     }
+    if (depth) {
+        // The letters' sides: a solid run of copies going back from the letters, the farthest first.
+        const steps = Math.min(BlockCopies, Math.max(1, Math.ceil(Math.max(Math.abs(ex), Math.abs(ey)))));
+        for (let k = steps; k >= 1; k--) layers += use(escapeXml(recipe.edge!.colour), outer, at(ex * k / steps, ey * k / steps));
+    }
     if (second) layers += use(escapeXml(recipe.secondOutline!.colour), outer);
     layers += `<use href="#${id}" fill="${fill}"${outline}/>`;
+    if (picture) {
+        // The picture covers the letters' box (cropped to keep its shape), as a layer over the fill.
+        // The pattern's content is placed from its tile's corner, so the image sits at 0 0 (not at the box's corner).
+        const bx = round(box.x0), by = round(box.y0), bw = round(box.x1 - box.x0), bh = round(box.y1 - box.y0);
+        defs += `<pattern id="${id}-picture" patternUnits="userSpaceOnUse" x="${bx}" y="${by}" width="${bw}" height="${bh}">`
+            + `<image id="${id}-picture-image" href="${escapeXml(picture.href)}" x="0" y="0" width="${bw}" height="${bh}" preserveAspectRatio="xMidYMid slice"/></pattern>`;
+        layers += `<use href="#${id}" fill="url(#${id}-picture)"/>`;
+    }
     if (stripe) {
         // A layer of stripes on the letters (over a gradient too): a pattern of one stripe and one gap, turned.
         defs += `<pattern id="${id}-stripes" patternUnits="userSpaceOnUse" width="${round(2 * stripe)}" height="${round(2 * stripe)}"`
@@ -346,5 +372,13 @@ export function readWordArt(svg: string): WordArtRecipe | null {
     const r = recipe as Partial<WordArtRecipe> | null;
     if (!r || !Array.isArray(r.lines) || !r.lines.every(l => typeof l === 'string') || typeof r.font !== 'string'
         || !WordArtShapes.includes(r.shape as WordArtShape) || typeof r.amount !== 'number' || typeof r.fill !== 'string') return null;
+    if (r.picture) {
+        if (typeof r.picture !== 'object' || typeof r.picture.href !== 'string') return null;
+        if (r.picture.href === PictureInImage) {
+            const image = /<image id="[^"]*-picture-image" href="([^"]*)"/.exec(svg);
+            if (!image) return null;
+            r.picture = { ...r.picture, href: unescapeXml(image[1]) };
+        }
+    }
     return r as WordArtRecipe;
 }
