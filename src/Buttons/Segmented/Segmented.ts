@@ -15,7 +15,9 @@ export interface SegmentedOption {
  * Set `.options` and `value`; choosing one (a click, or the arrow keys, Home
  * and End) fires `value-changed` `{ value }`. Choosing the chosen one again
  * clears it (`value` null) only with `clearable`. Each button is a juel-button
- * (`part="option"`, plus `selected` on the chosen one). `stretch` fills the
+ * (`part="option"`, plus `selected` on the chosen one) whose inner <button> is the
+ * radio (role, aria-checked, the roving tabindex), so there is no button inside a
+ * radio and one tab stop per group. `stretch` fills the
  * width, the buttons sharing it equally.
  */
 @customElement('juel-segmented')
@@ -65,8 +67,8 @@ export class JuelSegmented extends LitElement {
         const chosen = this.options.findIndex(o => o.value === this.value);
         return html`<div class="group" role="radiogroup" aria-label=${this.label} @keydown=${this.onKeydown}>
             ${this.options.map((o, i) => html`<juel-button type="plain" part="option${i === chosen ? ' selected' : ''}"
-                ?selected=${i === chosen} role="radio" aria-checked=${String(i === chosen)}
-                tabindex=${i === chosen || (chosen < 0 && i === 0) ? '0' : '-1'} data-value=${o.value}
+                ?selected=${i === chosen} button-role="radio" ?button-checked=${i === chosen}
+                button-tabindex=${i === chosen || (chosen < 0 && i === 0) ? '0' : '-1'} data-value=${o.value}
                 glyph=${o.glyph ?? ''} label=${o.glyph ? '' : (o.label ?? o.value)} button-label=${o.label ?? o.value}
                 title=${o.title ?? o.label ?? o.value} @click=${() => this.choose(o.value)}></juel-button>`)}
         </div>`;
