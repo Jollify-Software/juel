@@ -10,7 +10,7 @@
 // outline, and the recipe read back. Part 2: Pinch, Slant up, Slant down, Wave. Part 3: Circle, Flag, Stairs, Fade
 // away, which completes §3's gallery of shapes. Part 4: the finishes a gradient, a second outline, a shadow (hard, long
 // block, soft) and a glow, all drawn as shapes rather than SVG filters (WA0: a filter turns into a picture in print).
-// Stripes, a picture fill and a 3D edge come in later parts.
+// Part 5: stripes over the fill. A picture fill and a 3D edge come in later parts.
 
 /** The shapes: §3's gallery. */
 export const WordArtShapes = ['straight', 'arch-up', 'arch-down', 'circle', 'wave', 'flag', 'slant-up', 'slant-down',
@@ -33,6 +33,8 @@ export interface WordArtRecipe {
     outline?: { colour: string; width: number };
     /** A gradient fill: from `fill` to `to`, at `angle` degrees (0: left to right, 90: top to bottom). */
     gradient?: { to: string; angle: number };
+    /** Stripes of `colour` over the fill, each stripe and each gap `width` ems wide, at `angle` degrees (0: upright). */
+    stripes?: { colour: string; width: number; angle: number };
     /** A second outline, outside the first. Width in ems, beyond the first. */
     secondOutline?: { colour: string; width: number };
     /** A shadow, `x` and `y` its offset in ems: `hard` one copy, `block` a solid run of copies out to the offset (a
@@ -292,7 +294,8 @@ export function renderWordArt(recipe: WordArtRecipe, font: WordArtFont): string 
         + `<title>${escapeXml(words)}</title>`
         + `<metadata><word-art xmlns="${WordArtNamespace}">${escapeXml(JSON.stringify(recipe))}</word-art></metadata>`;
     const outline = stroke ? ` stroke="${escapeXml(recipe.outline!.colour)}" stroke-width="${round(stroke)}" stroke-linejoin="round" paint-order="stroke"` : '';
-    if (!second && !glow && !shadow && !recipe.gradient) return `${head}<path d="${d}" fill="${escapeXml(recipe.fill)}" fill-rule="nonzero"${outline}/></svg>`;
+    const stripe = recipe.stripes && recipe.stripes.width > 0 ? recipe.stripes.width * EmSize : 0;
+    if (!second && !glow && !shadow && !recipe.gradient && !stripe) return `${head}<path d="${d}" fill="${escapeXml(recipe.fill)}" fill-rule="nonzero"${outline}/></svg>`;
 
     // With finishes: the outline is drawn once in <defs>, and each layer (back to front: glow, shadow, second
     // outline, the letters) is a <use> of it. Shapes only, no filters, so print keeps them sharp (WA0).
@@ -325,6 +328,12 @@ export function renderWordArt(recipe: WordArtRecipe, font: WordArtFont): string 
     }
     if (second) layers += use(escapeXml(recipe.secondOutline!.colour), outer);
     layers += `<use href="#${id}" fill="${fill}"${outline}/>`;
+    if (stripe) {
+        // A layer of stripes on the letters (over a gradient too): a pattern of one stripe and one gap, turned.
+        defs += `<pattern id="${id}-stripes" patternUnits="userSpaceOnUse" width="${round(2 * stripe)}" height="${round(2 * stripe)}"`
+            + ` patternTransform="rotate(${round(recipe.stripes!.angle || 0)})"><rect width="${round(stripe)}" height="${round(2 * stripe)}" fill="${escapeXml(recipe.stripes!.colour)}"/></pattern>`;
+        layers += `<use href="#${id}" fill="url(#${id}-stripes)"/>`;
+    }
     return `${head}<defs>${defs}</defs>${layers}</svg>`;
 }
 

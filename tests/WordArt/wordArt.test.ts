@@ -157,6 +157,15 @@ describe('word art pictures', () => {
         expect(uses(svg).at(-1)).toContain(`fill="url(#${id})"`);
     });
 
+    test('stripes are a layer of turned stripes over the letters, over a gradient too', () => {
+        const svg = renderWordArt(recipe({ gradient: { to: 'gold', angle: 0 }, outline: { colour: '#222', width: 0.02 }, stripes: { colour: 'white', width: 0.05, angle: 30 } }), font);
+        expect(svg).toMatch(/<pattern id="(word-art-\w+)-stripes" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate\(30\)"><rect width="5" height="10" fill="white"\/><\/pattern>/);
+        const layers = uses(svg), id = /<pattern id="([^"]+)"/.exec(svg)![1];
+        expect(layers).toHaveLength(2);
+        expect(layers[0]).toMatch(/fill="url\(#word-art-\w+-fill\)"/);
+        expect(layers[1]).toBe(`<use href="#${id.replace('-stripes', '')}" fill="url(#${id})"/>`);
+    });
+
     test('a second outline is drawn behind the first, wider by twice its width', () => {
         const svg = renderWordArt(recipe({ outline: { colour: '#222', width: 0.04 }, secondOutline: { colour: 'white', width: 0.05 } }), font);
         const layers = uses(svg);
@@ -202,7 +211,7 @@ describe('word art pictures', () => {
 
     test('every finish together reads back unchanged', () => {
         const r = recipe({ shape: 'flag', outline: { colour: 'navy', width: 0.02 }, gradient: { to: 'gold', angle: 45 },
-            secondOutline: { colour: 'white', width: 0.03 }, shadow: { kind: 'block', colour: '#111', x: 0.05, y: 0.05 }, glow: { colour: 'pink', size: 0.05 } });
+            secondOutline: { colour: 'white', width: 0.03 }, stripes: { colour: 'red', width: 0.04, angle: -45 }, shadow: { kind: 'block', colour: '#111', x: 0.05, y: 0.05 }, glow: { colour: 'pink', size: 0.05 } });
         const svg = renderWordArt(r, font);
         expect(readWordArt(svg)).toEqual(r);
         expect(svg).not.toMatch(/NaN|Infinity/);
