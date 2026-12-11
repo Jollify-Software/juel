@@ -214,7 +214,9 @@ describe('word art pictures', () => {
     test('a picture fill covers the letters over the fill colour, and is saved once', () => {
         const svg = renderWordArt(recipe({ gradient: { to: 'gold', angle: 0 }, picture: { href: png }, stripes: { colour: 'white', width: 0.05, angle: 0 } }), font);
         const id = /<pattern id="(word-art-\w+)-picture" patternUnits="userSpaceOnUse"/.exec(svg)![1];
-        expect(svg).toMatch(new RegExp(`<image id="${id}-picture-image" href="${png.replace(/[+/]/g, '\\$&')}" x="[-\\d.]+" y="[-\\d.]+" width="[\\d.]+" height="[\\d.]+" preserveAspectRatio="xMidYMid slice"/>`));
+        expect(svg).toMatch(new RegExp(`<image id="${id}-picture-image" href="${png.replace(/[+/]/g, '\\$&')}" x="0" y="0" width="[\\d.]+" height="[\\d.]+" preserveAspectRatio="xMidYMid slice"/>`));
+        // The pattern's tile starts at the letters' box; its image at the tile's own corner, so it covers every line.
+        expect(svg).toMatch(new RegExp(`<pattern id="${id}-picture" patternUnits="userSpaceOnUse" x="${viewBox(svg)[0] + 1}" y="${viewBox(svg)[1] + 1}"`));
         const layers = uses(svg);
         // Back to front: the letters (gradient), the picture, the stripes.
         expect(layers.at(-3)).toContain(`fill="url(#${id}-fill)"`);

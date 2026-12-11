@@ -348,9 +348,10 @@ export function renderWordArt(recipe: WordArtRecipe, font: WordArtFont): string 
     layers += `<use href="#${id}" fill="${fill}"${outline}/>`;
     if (picture) {
         // The picture covers the letters' box (cropped to keep its shape), as a layer over the fill.
+        // The pattern's content is placed from its tile's corner, so the image sits at 0 0 (not at the box's corner).
         const bx = round(box.x0), by = round(box.y0), bw = round(box.x1 - box.x0), bh = round(box.y1 - box.y0);
         defs += `<pattern id="${id}-picture" patternUnits="userSpaceOnUse" x="${bx}" y="${by}" width="${bw}" height="${bh}">`
-            + `<image id="${id}-picture-image" href="${escapeXml(picture.href)}" x="${bx}" y="${by}" width="${bw}" height="${bh}" preserveAspectRatio="xMidYMid slice"/></pattern>`;
+            + `<image id="${id}-picture-image" href="${escapeXml(picture.href)}" x="0" y="0" width="${bw}" height="${bh}" preserveAspectRatio="xMidYMid slice"/></pattern>`;
         layers += `<use href="#${id}" fill="url(#${id}-picture)"/>`;
     }
     if (stripe) {
