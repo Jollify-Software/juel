@@ -8,7 +8,9 @@
 //
 // Part 1 (night 44): the outline pipeline, the shapes Straight, Arch up, Arch down and Bulge, a fill and an
 // outline, and the recipe read back. Part 2: Pinch, Slant up, Slant down, Wave. Part 3: Circle, Flag, Stairs, Fade
-// away, which completes §3's gallery of shapes. The finishes of §3 come in later parts.
+// away, which completes §3's gallery of shapes. Part 4: the finishes a gradient, a second outline, a shadow (hard, long
+// block, soft) and a glow, all drawn as shapes rather than SVG filters (WA0: a filter turns into a picture in print).
+// Stripes, a picture fill and a 3D edge come in later parts.
 
 /** The shapes: §3's gallery. */
 export const WordArtShapes = ['straight', 'arch-up', 'arch-down', 'circle', 'wave', 'flag', 'slant-up', 'slant-down',
@@ -29,7 +31,19 @@ export interface WordArtRecipe {
     fill: string;
     /** An outline round the letters, if any. Width in ems (0.02 is a fine line). */
     outline?: { colour: string; width: number };
+    /** A gradient fill: from `fill` to `to`, at `angle` degrees (0: left to right, 90: top to bottom). */
+    gradient?: { to: string; angle: number };
+    /** A second outline, outside the first. Width in ems, beyond the first. */
+    secondOutline?: { colour: string; width: number };
+    /** A shadow, `x` and `y` its offset in ems: `hard` one copy, `block` a solid run of copies out to the offset (a
+     *  long block shadow), `soft` copies spreading out with falling strength. */
+    shadow?: { kind: WordArtShadow; colour: string; x: number; y: number };
+    /** A glow round the letters, `size` in ems: copies spreading out with falling strength. */
+    glow?: { colour: string; size: number };
 }
+
+export const WordArtShadows = ['hard', 'block', 'soft'] as const;
+export type WordArtShadow = typeof WordArtShadows[number];
 
 /** One glyph as shaped: its outline (SVG path, font units, y up) and where it sits. */
 export interface WordArtGlyph {
@@ -239,21 +253,79 @@ const unescapeXml = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>')
 /** The namespace of the recipe in the picture's `<metadata>`. */
 export const WordArtNamespace = 'https://jollify.app/ns/word-art';
 
+/** Copies a soft shadow or a glow is drawn with. */
+const SpreadCopies = 5;
+/** Each such copy's strength: five together are as strong as 0.67 of the colour where they all overlap. */
+const SpreadOpacity = '0.2';
+/** The most copies a block shadow is drawn with. */
+const BlockCopies = 40;
+
+/** A short name for the picture's own parts, from what it draws (so two pictures on one page don't share by chance). */
+function shortHash(text: string): string {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+    return (h >>> 0).toString(36);
+}
+
 /** The Word art as an SVG picture: the outlines as one path, the words as its title, the recipe in its metadata. */
 export function renderWordArt(recipe: WordArtRecipe, font: WordArtFont): string {
     const contours = bendContours(layoutWords(recipe.lines, font), recipe.shape, recipe.amount)
         .map(c => simplifyContour(c, EmSize * Tolerance))
         .filter(c => c.length >= 3);
     const stroke = recipe.outline && recipe.outline.width > 0 ? recipe.outline.width * EmSize : 0;
-    const box = boxOf(contours), pad = stroke / 2 + 1;
-    const x = box.x0 - pad, y = box.y0 - pad, w = box.x1 - box.x0 + 2 * pad, h = box.y1 - box.y0 + 2 * pad;
+    const second = recipe.secondOutline && recipe.secondOutline.width > 0 ? recipe.secondOutline.width * EmSize : 0;
+    // The outermost line's full width (half of it shows outside the letters).
+    const outer = stroke + 2 * second;
+    const glow = recipe.glow && recipe.glow.size > 0 ? recipe.glow.size * EmSize : 0;
+    const shadow = recipe.shadow && WordArtShadows.includes(recipe.shadow.kind) ? recipe.shadow : undefined;
+    const sx = shadow ? (shadow.x || 0) * EmSize : 0, sy = shadow ? (shadow.y || 0) * EmSize : 0;
+    // A soft shadow spreads by a third of its offset's length.
+    const soft = shadow?.kind === 'soft' ? Math.hypot(sx, sy) / 3 : 0;
+    const box = boxOf(contours), pad = outer / 2 + glow + 1;
+    // The shadow's copy reaches its offset, spread by `soft`; the picture holds the letters and it.
+    const x = box.x0 - pad + Math.min(0, sx - soft), y = box.y0 - pad + Math.min(0, sy - soft);
+    const right = box.x1 + pad + Math.max(0, sx + soft), bottom = box.y1 + pad + Math.max(0, sy + soft);
+    const w = right - x, h = bottom - y;
     const d = contours.map(c => `M${c.map(([px, py]) => `${round(px)} ${round(py)}`).join('L')}Z`).join('');
     const words = recipe.lines.join(' ');
-    const outline = stroke ? ` stroke="${escapeXml(recipe.outline!.colour)}" stroke-width="${round(stroke)}" stroke-linejoin="round" paint-order="stroke"` : '';
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${round(x)} ${round(y)} ${round(w)} ${round(h)}" width="${round(w)}" height="${round(h)}" role="img">`
+    const head = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${round(x)} ${round(y)} ${round(w)} ${round(h)}" width="${round(w)}" height="${round(h)}" role="img">`
         + `<title>${escapeXml(words)}</title>`
-        + `<metadata><word-art xmlns="${WordArtNamespace}">${escapeXml(JSON.stringify(recipe))}</word-art></metadata>`
-        + `<path d="${d}" fill="${escapeXml(recipe.fill)}" fill-rule="nonzero"${outline}/></svg>`;
+        + `<metadata><word-art xmlns="${WordArtNamespace}">${escapeXml(JSON.stringify(recipe))}</word-art></metadata>`;
+    const outline = stroke ? ` stroke="${escapeXml(recipe.outline!.colour)}" stroke-width="${round(stroke)}" stroke-linejoin="round" paint-order="stroke"` : '';
+    if (!second && !glow && !shadow && !recipe.gradient) return `${head}<path d="${d}" fill="${escapeXml(recipe.fill)}" fill-rule="nonzero"${outline}/></svg>`;
+
+    // With finishes: the outline is drawn once in <defs>, and each layer (back to front: glow, shadow, second
+    // outline, the letters) is a <use> of it. Shapes only, no filters, so print keeps them sharp (WA0).
+    const id = `word-art-${shortHash(d + JSON.stringify(recipe))}`;
+    const use = (paint: string, width: number, extra = '') =>
+        `<use href="#${id}" fill="${paint}" stroke="${paint}" stroke-width="${round(width)}" stroke-linejoin="round"${extra}/>`;
+    let defs = `<path id="${id}" d="${d}" fill-rule="nonzero"/>`, fill = escapeXml(recipe.fill), layers = '';
+    if (recipe.gradient) {
+        const t = (recipe.gradient.angle || 0) * Math.PI / 180, c = Math.cos(t) / 2, s = Math.sin(t) / 2;
+        const num = (n: number) => String(Math.round(n * 1000) / 1000).replace(/^-0$/, '0');
+        defs += `<linearGradient id="${id}-fill" x1="${num(0.5 - c)}" y1="${num(0.5 - s)}" x2="${num(0.5 + c)}" y2="${num(0.5 + s)}">`
+            + `<stop offset="0" stop-color="${fill}"/><stop offset="1" stop-color="${escapeXml(recipe.gradient.to)}"/></linearGradient>`;
+        fill = `url(#${id}-fill)`;
+    }
+    if (glow) {
+        const colour = escapeXml(recipe.glow!.colour);
+        // Faint copies, widest first: where they overlap near the letters the glow is strongest.
+        for (let k = SpreadCopies; k >= 1; k--) layers += use(colour, outer + 2 * glow * k / SpreadCopies, ` opacity="${SpreadOpacity}"`);
+    }
+    if (shadow) {
+        const colour = escapeXml(shadow.colour);
+        const at = (dx: number, dy: number) => ` transform="translate(${round(dx)} ${round(dy)})"`;
+        if (shadow.kind === 'hard') layers += use(colour, outer, at(sx, sy));
+        else if (shadow.kind === 'block') {
+            const steps = Math.min(BlockCopies, Math.max(1, Math.ceil(Math.max(Math.abs(sx), Math.abs(sy)))));
+            for (let k = steps; k >= 1; k--) layers += use(colour, outer, at(sx * k / steps, sy * k / steps));
+        } else {
+            for (let k = SpreadCopies; k >= 1; k--) layers += use(colour, outer + 2 * soft * k / SpreadCopies, `${at(sx, sy)} opacity="${SpreadOpacity}"`);
+        }
+    }
+    if (second) layers += use(escapeXml(recipe.secondOutline!.colour), outer);
+    layers += `<use href="#${id}" fill="${fill}"${outline}/>`;
+    return `${head}<defs>${defs}</defs>${layers}</svg>`;
 }
 
 /** The recipe saved in a Word art picture, or null for any other SVG (or a damaged recipe). */
