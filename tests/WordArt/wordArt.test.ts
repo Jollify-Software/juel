@@ -141,6 +141,73 @@ describe('word art pictures', () => {
         expect(readWordArt(renderWordArt(r, font))).toEqual(r);
     });
 
+    test('no finishes: one path, nothing drawn twice', () => {
+        const svg = renderWordArt(recipe({ outline: { colour: '#222', width: 0.04 } }), font);
+        expect(svg).not.toContain('<use');
+        expect(svg).not.toContain('<defs>');
+    });
+
+    const viewBox = (svg: string) => /viewBox="([^"]*)"/.exec(svg)![1].split(' ').map(Number);
+    const uses = (svg: string) => svg.match(/<use [^>]*\/>/g) ?? [];
+
+    test('a gradient runs from the fill to its colour at its angle', () => {
+        const svg = renderWordArt(recipe({ gradient: { to: 'gold', angle: 90 } }), font);
+        expect(svg).toMatch(/<linearGradient id="(word-art-\w+)-fill" x1="0.5" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#c0392b"\/><stop offset="1" stop-color="gold"\/>/);
+        const id = /<linearGradient id="([^"]+)"/.exec(svg)![1];
+        expect(uses(svg).at(-1)).toContain(`fill="url(#${id})"`);
+    });
+
+    test('a second outline is drawn behind the first, wider by twice its width', () => {
+        const svg = renderWordArt(recipe({ outline: { colour: '#222', width: 0.04 }, secondOutline: { colour: 'white', width: 0.05 } }), font);
+        const layers = uses(svg);
+        expect(layers).toHaveLength(2);
+        expect(layers[0]).toContain('stroke="white" stroke-width="14"');
+        expect(layers[1]).toContain('stroke="#222" stroke-width="4"');
+    });
+
+    test('a hard shadow is one copy at its offset, and the picture grows to hold it', () => {
+        const plain = viewBox(renderWordArt(recipe(), font));
+        const svg = renderWordArt(recipe({ shadow: { kind: 'hard', colour: '#333', x: 0.1, y: 0.1 } }), font);
+        const layers = uses(svg);
+        expect(layers).toHaveLength(2);
+        expect(layers[0]).toContain('transform="translate(10 10)"');
+        expect(layers[0]).toContain('fill="#333"');
+        const shadowed = viewBox(svg);
+        expect(shadowed[0]).toBeCloseTo(plain[0], 1);
+        expect(shadowed[2]).toBeCloseTo(plain[2] + 10, 1);
+        expect(shadowed[3]).toBeCloseTo(plain[3] + 10, 1);
+    });
+
+    test('a block shadow is a solid run of copies out to its offset, farthest first', () => {
+        const svg = renderWordArt(recipe({ shadow: { kind: 'block', colour: '#333', x: 0.08, y: -0.04 } }), font);
+        const layers = uses(svg);
+        expect(layers).toHaveLength(9);
+        expect(layers[0]).toContain('translate(8 -4)');
+        expect(layers[7]).toContain('translate(1 -0.5)');
+    });
+
+    test('a soft shadow and a glow are faint copies spreading out, never a filter (print keeps them sharp)', () => {
+        const soft = renderWordArt(recipe({ shadow: { kind: 'soft', colour: '#000', x: 0.06, y: 0.08 } }), font);
+        const glow = renderWordArt(recipe({ glow: { colour: 'yellow', size: 0.1 } }), font);
+        for (const svg of [soft, glow]) {
+            const layers = uses(svg);
+            expect(layers).toHaveLength(6);
+            expect(layers.slice(0, 5).every(l => l.includes('opacity="0.2"'))).toBe(true);
+            const widths = layers.slice(0, 5).map(l => Number(/stroke-width="([\d.]+)"/.exec(l)![1]));
+            expect(widths).toEqual([...widths].sort((a, b) => b - a));
+            expect(svg).not.toMatch(/<filter|filter=/);
+        }
+        expect(viewBox(glow)[2]).toBeCloseTo(viewBox(renderWordArt(recipe(), font))[2] + 20, 1);
+    });
+
+    test('every finish together reads back unchanged', () => {
+        const r = recipe({ shape: 'flag', outline: { colour: 'navy', width: 0.02 }, gradient: { to: 'gold', angle: 45 },
+            secondOutline: { colour: 'white', width: 0.03 }, shadow: { kind: 'block', colour: '#111', x: 0.05, y: 0.05 }, glow: { colour: 'pink', size: 0.05 } });
+        const svg = renderWordArt(r, font);
+        expect(readWordArt(svg)).toEqual(r);
+        expect(svg).not.toMatch(/NaN|Infinity/);
+    });
+
     test('any other picture, or a damaged recipe, reads as null', () => {
         expect(readWordArt('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0L1 1Z"/></svg>')).toBeNull();
         const svg = renderWordArt(recipe(), font);
