@@ -1,0 +1,95 @@
+// Word art part 1 (WORD-ART-PLAN.md WA1): a closed outline in, a closed outline out, per shape; the recipe read back
+// unchanged. The font is a fake: every letter a 500 × 700 box (or an "O" with curves), 600 wide, 1000 to the em.
+import { bendContours, layoutWords, pathContours, readWordArt, renderWordArt, simplifyContour, WordArtShapes,
+    type WordArtFont, type WordArtRecipe } from '../../src/Visualization/WordArt/wordArt';
+
+const boxGlyph = 'M0,0L500,0L500,700L0,700Z';
+const roundGlyph = 'M250,0Q500,0 500,350Q500,700 250,700C100,700 0,550 0,350Q0,0 250,0Z';
+const font: WordArtFont = {
+    unitsPerEm: 1000, ascender: 800, descender: -200,
+    shape: text => [...text].map(ch => ({ path: ch === ' ' ? '' : ch === 'O' ? roundGlyph : boxGlyph, advance: 600 })),
+};
+const recipe = (over: Partial<WordArtRecipe> = {}): WordArtRecipe => ({ lines: ['Summer Fair'], font: 'Lato', shape: 'straight', amount: 0.5, fill: '#c0392b', ...over });
+const centreY = (c: [number, number][]) => c.reduce((s, p) => s + p[1], 0) / c.length;
+const height = (c: [number, number][]) => Math.max(...c.map(p => p[1])) - Math.min(...c.map(p => p[1]));
+const pathOf = (svg: string) => /<path d="([^"]*)"/.exec(svg)![1];
+
+describe('word art outlines', () => {
+    test('a path is read into closed outlines, curves split into pieces', () => {
+        expect(pathContours(boxGlyph)).toEqual([[[0, 0], [500, 0], [500, 700], [0, 700]]]);
+        const round = pathContours(roundGlyph);
+        expect(round).toHaveLength(1);
+        expect(round[0].length).toBe(1 + 4 * 12 - 1);
+        expect(pathContours('')).toEqual([]);
+    });
+
+    test('words are laid out left to right, y down, one outline per letter (spaces have none)', () => {
+        const contours = layoutWords(['AB C'], font);
+        expect(contours).toHaveLength(3);
+        expect(contours[0]).toEqual([[0, 0], [50, 0], [50, -70], [0, -70]]);
+        expect(contours[2][0][0]).toBe(180);
+    });
+
+    test('a second line sits under the first, centred on it', () => {
+        const contours = layoutWords(['AAAA', 'AA'], font);
+        expect(contours).toHaveLength(6);
+        expect(contours[4][0]).toEqual([60, 100]);
+    });
+
+    test.each(WordArtShapes)('%s: a closed outline in, a closed outline out, one per letter', shape => {
+        const svg = renderWordArt(recipe({ shape }), font);
+        const d = pathOf(svg);
+        const outlines = d.split('Z').filter(Boolean);
+        expect(outlines).toHaveLength(10);
+        for (const o of outlines) expect(o.startsWith('M')).toBe(true);
+        expect(d.endsWith('Z')).toBe(true);
+        expect(d).not.toMatch(/NaN|Infinity/);
+    });
+
+    test('amount 0 is straight, whatever the shape', () => {
+        const straight = layoutWords(['ABCDE'], font);
+        for (const shape of WordArtShapes) expect(bendContours(straight, shape, 0)).toEqual(straight);
+    });
+
+    test('arch up lifts the middle letters above the ends; arch down lowers them', () => {
+        const letters = layoutWords(['ABCDE'], font);
+        const up = bendContours(letters, 'arch-up', 0.6), down = bendContours(letters, 'arch-down', 0.6);
+        expect(centreY(up[2])).toBeLessThan(centreY(up[0]) - 5);
+        expect(centreY(up[2])).toBeLessThan(centreY(up[4]) - 5);
+        expect(centreY(down[2])).toBeGreaterThan(centreY(down[0]) + 5);
+        expect(Math.abs(centreY(up[0]) - centreY(up[4]))).toBeLessThan(0.01);
+    });
+
+    test('bulge makes the middle letter taller than the ends', () => {
+        const bulged = bendContours(layoutWords(['ABCDE'], font), 'bulge', 1);
+        expect(height(bulged[2])).toBeGreaterThan(height(bulged[0]) * 1.2);
+    });
+
+    test('simplifying keeps a box a box and drops points on a straight edge', () => {
+        expect(simplifyContour([[0, 0], [5, 0], [10, 0], [10, 10], [0, 10]], 0.2)).toEqual([[0, 0], [10, 0], [10, 10], [0, 10]]);
+        const round = layoutWords(['O'], font)[0];
+        expect(simplifyContour(round, 0.2).length).toBeLessThan(round.length);
+    });
+});
+
+describe('word art pictures', () => {
+    test('the picture has the words as its title, the fill and the outline', () => {
+        const svg = renderWordArt(recipe({ outline: { colour: '#222', width: 0.04 } }), font);
+        expect(svg).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" viewBox="[-\d. ]+" width="[\d.]+" height="[\d.]+" role="img">/);
+        expect(svg).toContain('<title>Summer Fair</title>');
+        expect(svg).toContain('fill="#c0392b"');
+        expect(svg).toContain('stroke="#222" stroke-width="4"');
+    });
+
+    test.each(WordArtShapes)('%s: readWordArt(renderWordArt(r)) gives r', shape => {
+        const r = recipe({ shape, lines: ['Hope <Charity> & "Shop"', 'Café'], outline: { colour: 'navy', width: 0.02 } });
+        expect(readWordArt(renderWordArt(r, font))).toEqual(r);
+    });
+
+    test('any other picture, or a damaged recipe, reads as null', () => {
+        expect(readWordArt('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0L1 1Z"/></svg>')).toBeNull();
+        const svg = renderWordArt(recipe(), font);
+        expect(readWordArt(svg.replace('&quot;shape&quot;:&quot;straight&quot;', '&quot;shape&quot;:&quot;spiral&quot;'))).toBeNull();
+        expect(readWordArt(svg.replace('{', '{{'))).toBeNull();
+    });
+});

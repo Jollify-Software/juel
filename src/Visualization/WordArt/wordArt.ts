@@ -1,0 +1,228 @@
+// Word art (WORD-ART-PLAN.md §4, WA1): words drawn as outlines, bent into a shape, saved as an SVG picture that
+// needs no font and carries its recipe. Pure functions, no page needed.
+//
+// The host gives the glyph outlines (`WordArtFont`): the Jollify app shapes the words with HarfBuzz (WA0: true
+// outlines; a WOFF2 decoded first) and passes each glyph's path in font units, y up, as HarfBuzz's `glyphToPath`
+// writes it. Bending follows §4: every curve is split into short pieces, then each point is moved by the shape's
+// rule (letters stretch with the bend), then each outline is simplified (WA0: a must, 1/500 em).
+//
+// Part 1 (night 44): the outline pipeline, the shapes Straight, Arch up, Arch down and Bulge, a fill and an
+// outline, and the recipe read back. The other shapes and finishes of §3 come in later parts.
+
+/** The shapes so far (§3's gallery; the rest follow). */
+export const WordArtShapes = ['straight', 'arch-up', 'arch-down', 'bulge'] as const;
+export type WordArtShape = typeof WordArtShapes[number];
+
+/** What makes a Word art: saved in the picture, so Edit reopens it as words. */
+export interface WordArtRecipe {
+    /** One or more lines of words. */
+    lines: string[];
+    /** The font family's name, as the font lists show it. */
+    font: string;
+    shape: WordArtShape;
+    /** How much of the shape, 0 (straight) to 1 (the most: an arch of half a circle, a bulge of double height). */
+    amount: number;
+    /** The fill colour (any SVG colour). */
+    fill: string;
+    /** An outline round the letters, if any. Width in ems (0.02 is a fine line). */
+    outline?: { colour: string; width: number };
+}
+
+/** One glyph as shaped: its outline (SVG path, font units, y up) and where it sits. */
+export interface WordArtGlyph {
+    path: string;
+    /** How far the pen moves after it. */
+    advance: number;
+    /** Offsets from the pen (kerning marks, joined scripts). */
+    dx?: number;
+    dy?: number;
+}
+
+/** The host's font: its metrics and a shaper (HarfBuzz in the app; a fake in tests). */
+export interface WordArtFont {
+    unitsPerEm: number;
+    ascender: number;
+    /** Below the baseline: negative, as fonts give it. */
+    descender: number;
+    shape(text: string): WordArtGlyph[];
+}
+
+type Point = [number, number];
+/** One closed outline: its points after curves are split. */
+type Contour = Point[];
+
+/** Each em is drawn this many units wide in the picture. */
+const EmSize = 100;
+/** Pieces each curve is split into before bending (WA0). */
+const CurvePieces = 12;
+/** How far a simplified outline may stray, in ems (WA0: 1/500 em). */
+const Tolerance = 1 / 500;
+
+/** An SVG path's outlines (absolute M, L, Q, C, Z, as HarfBuzz writes them), curves split into straight pieces. */
+export function pathContours(d: string): Contour[] {
+    const tokens = d.match(/[MLQCZmlqcz]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) ?? [];
+    const contours: Contour[] = [];
+    let current: Contour | null = null;
+    let pen: Point = [0, 0];
+    let i = 0;
+    const num = () => Number(tokens[i++]);
+    let command = '';
+    while (i < tokens.length) {
+        if (/^[A-Za-z]$/.test(tokens[i])) command = tokens[i++].toUpperCase();
+        if (command === 'Z') {
+            if (current && current.length > 1) contours.push(current);
+            current = null;
+            continue;
+        }
+        if (command === 'M') {
+            if (current && current.length > 1) contours.push(current);
+            pen = [num(), num()];
+            current = [pen];
+            command = 'L';
+        } else if (command === 'L') {
+            pen = [num(), num()];
+            current?.push(pen);
+        } else if (command === 'Q') {
+            const c: Point = [num(), num()], end: Point = [num(), num()], from = pen;
+            for (let k = 1; k <= CurvePieces; k++) {
+                const t = k / CurvePieces, s = 1 - t;
+                current?.push([s * s * from[0] + 2 * s * t * c[0] + t * t * end[0], s * s * from[1] + 2 * s * t * c[1] + t * t * end[1]]);
+            }
+            pen = end;
+        } else if (command === 'C') {
+            const c1: Point = [num(), num()], c2: Point = [num(), num()], end: Point = [num(), num()], from = pen;
+            for (let k = 1; k <= CurvePieces; k++) {
+                const t = k / CurvePieces, s = 1 - t;
+                const a = s * s * s, b = 3 * s * s * t, c = 3 * s * t * t, e = t * t * t;
+                current?.push([a * from[0] + b * c1[0] + c * c2[0] + e * end[0], a * from[1] + b * c1[1] + c * c2[1] + e * end[1]]);
+            }
+            pen = end;
+        } else {
+            i++; // a command we don't read: skip its number
+        }
+    }
+    if (current && current.length > 1) contours.push(current);
+    // A closing point equal to the first is dropped (Z closes it).
+    for (const c of contours) {
+        const [a, b] = [c[0], c[c.length - 1]];
+        if (c.length > 2 && a[0] === b[0] && a[1] === b[1]) c.pop();
+    }
+    return contours;
+}
+
+/** The words laid out as outlines in picture units, y down: each line under the last, centred on the widest. */
+export function layoutWords(lines: string[], font: WordArtFont): Contour[] {
+    const scale = EmSize / font.unitsPerEm;
+    const lineHeight = (font.ascender - font.descender) * scale;
+    const laid = lines.map(line => {
+        let x = 0;
+        const contours: Contour[] = [];
+        for (const glyph of font.shape(line)) {
+            const ox = x + (glyph.dx ?? 0), oy = glyph.dy ?? 0;
+            for (const c of pathContours(glyph.path)) contours.push(c.map(([px, py]) => [(ox + px) * scale + 0, -(oy + py) * scale + 0]));
+            x += glyph.advance;
+        }
+        return { contours, width: x * scale };
+    });
+    const widest = Math.max(0, ...laid.map(l => l.width));
+    return laid.flatMap((l, n) => {
+        const shift = (widest - l.width) / 2, down = n * lineHeight;
+        return l.contours.map(c => c.map(([x, y]) => [x + shift, y + down] as Point));
+    });
+}
+
+interface Box { x0: number; y0: number; x1: number; y1: number }
+
+function boxOf(contours: Contour[]): Box {
+    const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    for (const c of contours) for (const [x, y] of c) {
+        box.x0 = Math.min(box.x0, x); box.x1 = Math.max(box.x1, x);
+        box.y0 = Math.min(box.y0, y); box.y1 = Math.max(box.y1, y);
+    }
+    return Number.isFinite(box.x0) ? box : { x0: 0, y0: 0, x1: 0, y1: 0 };
+}
+
+/** The outlines bent into a shape; `amount` 0 leaves them straight. */
+export function bendContours(contours: Contour[], shape: WordArtShape, amount: number): Contour[] {
+    const a = Math.min(1, Math.max(0, Number.isFinite(amount) ? amount : 0));
+    if (shape === 'straight' || a === 0 || !contours.length) return contours.map(c => c.slice());
+    const { x0, y0, x1, y1 } = boxOf(contours);
+    const width = x1 - x0 || 1, cx = (x0 + x1) / 2, middle = (y0 + y1) / 2;
+    let move: (p: Point) => Point;
+    if (shape === 'arch-up' || shape === 'arch-down') {
+        const span = a * Math.PI, radius = width / span;
+        move = shape === 'arch-up'
+            // A rainbow: the circle's centre below the words; the bottom of the words on it, the rest outward.
+            ? ([x, y]) => { const t = ((x - x0) / width - 0.5) * span, r = radius + (y1 - y); return [cx + r * Math.sin(t), y1 + radius - r * Math.cos(t)]; }
+            // A smile: the centre above; the top of the words on the circle, the rest outward.
+            : ([x, y]) => { const t = ((x - x0) / width - 0.5) * span, r = radius + (y - y0); return [cx + r * Math.sin(t), y0 - radius + r * Math.cos(t)]; };
+    } else {
+        // Bulge: taller in the middle, the height scaled by a sine across the width.
+        move = ([x, y]) => [x, middle + (y - middle) * (1 + a * Math.sin(Math.PI * (x - x0) / width))];
+    }
+    return contours.map(c => c.map(move));
+}
+
+/** Ramer–Douglas–Peucker on one closed outline: the fewest points within `tolerance` of it. */
+export function simplifyContour(contour: Contour, tolerance: number): Contour {
+    if (contour.length <= 3) return contour.slice();
+    // Split the ring at its first point and the point farthest from it, simplify both halves.
+    let far = 1, farthest = -1;
+    for (let i = 1; i < contour.length; i++) {
+        const d = Math.hypot(contour[i][0] - contour[0][0], contour[i][1] - contour[0][1]);
+        if (d > farthest) { farthest = d; far = i; }
+    }
+    const first = rdp(contour.slice(0, far + 1), tolerance);
+    const second = rdp([...contour.slice(far), contour[0]], tolerance);
+    return [...first.slice(0, -1), ...second.slice(0, -1)];
+}
+
+function rdp(points: Point[], tolerance: number): Point[] {
+    if (points.length <= 2) return points;
+    const [ax, ay] = points[0], [bx, by] = points[points.length - 1];
+    const length = Math.hypot(bx - ax, by - ay);
+    let index = 0, distance = 0;
+    for (let i = 1; i < points.length - 1; i++) {
+        const [px, py] = points[i];
+        const d = length === 0 ? Math.hypot(px - ax, py - ay) : Math.abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / length;
+        if (d > distance) { distance = d; index = i; }
+    }
+    if (distance <= tolerance) return [points[0], points[points.length - 1]];
+    return [...rdp(points.slice(0, index + 1), tolerance).slice(0, -1), ...rdp(points.slice(index), tolerance)];
+}
+
+const round = (n: number) => String(Math.round(n * 10) / 10).replace(/^-0$/, '0');
+const escapeXml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const unescapeXml = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+
+/** The namespace of the recipe in the picture's `<metadata>`. */
+export const WordArtNamespace = 'https://jollify.app/ns/word-art';
+
+/** The Word art as an SVG picture: the outlines as one path, the words as its title, the recipe in its metadata. */
+export function renderWordArt(recipe: WordArtRecipe, font: WordArtFont): string {
+    const contours = bendContours(layoutWords(recipe.lines, font), recipe.shape, recipe.amount)
+        .map(c => simplifyContour(c, EmSize * Tolerance))
+        .filter(c => c.length >= 3);
+    const stroke = recipe.outline && recipe.outline.width > 0 ? recipe.outline.width * EmSize : 0;
+    const box = boxOf(contours), pad = stroke / 2 + 1;
+    const x = box.x0 - pad, y = box.y0 - pad, w = box.x1 - box.x0 + 2 * pad, h = box.y1 - box.y0 + 2 * pad;
+    const d = contours.map(c => `M${c.map(([px, py]) => `${round(px)} ${round(py)}`).join('L')}Z`).join('');
+    const words = recipe.lines.join(' ');
+    const outline = stroke ? ` stroke="${escapeXml(recipe.outline!.colour)}" stroke-width="${round(stroke)}" stroke-linejoin="round" paint-order="stroke"` : '';
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${round(x)} ${round(y)} ${round(w)} ${round(h)}" width="${round(w)}" height="${round(h)}" role="img">`
+        + `<title>${escapeXml(words)}</title>`
+        + `<metadata><word-art xmlns="${WordArtNamespace}">${escapeXml(JSON.stringify(recipe))}</word-art></metadata>`
+        + `<path d="${d}" fill="${escapeXml(recipe.fill)}" fill-rule="nonzero"${outline}/></svg>`;
+}
+
+/** The recipe saved in a Word art picture, or null for any other SVG (or a damaged recipe). */
+export function readWordArt(svg: string): WordArtRecipe | null {
+    const found = /<metadata>\s*<word-art\b[^>]*>([\s\S]*?)<\/word-art>/.exec(svg);
+    if (!found) return null;
+    let recipe: unknown;
+    try { recipe = JSON.parse(unescapeXml(found[1])); } catch { return null; }
+    const r = recipe as Partial<WordArtRecipe> | null;
+    if (!r || !Array.isArray(r.lines) || !r.lines.every(l => typeof l === 'string') || typeof r.font !== 'string'
+        || !WordArtShapes.includes(r.shape as WordArtShape) || typeof r.amount !== 'number' || typeof r.fill !== 'string') return null;
+    return r as WordArtRecipe;
+}
