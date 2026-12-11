@@ -17,6 +17,13 @@ const styleOf = (page: Page, id: string, text: string) => page.evaluate(([id, te
     return { underline, weight: cs.fontWeight, family: cs.fontFamily };
 }, [id, text]);
 
+test('the text box has a name: "Text" by default, editor-label when set (axe aria-input-field-name)', async ({ page }) => {
+    await open(page);
+    await expect(page.locator('#plain .cm-content')).toHaveAttribute('aria-label', 'Text');
+    await page.evaluate(async () => { const e = document.getElementById('plain') as any; e.editorLabel = 'Notes'; await e.updateComplete; });
+    await expect(page.locator('#plain .cm-content')).toHaveAttribute('aria-label', 'Notes');
+});
+
 test('by default the heading is underlined, as before', async ({ page }) => {
     await open(page);
     expect((await styleOf(page, 'plain', 'A heading')).underline).toBe(true);
