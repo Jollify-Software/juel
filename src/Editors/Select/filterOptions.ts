@@ -19,3 +19,23 @@ export function filterOptions<T extends Record<string, any>>(data: readonly T[],
     }
     return out;
 }
+
+/**
+ * The option Enter in the search box chooses: the one whose text is the search (ignoring case), else the first option
+ * that matches, in the order shown (a group's options in turn). Undefined when nothing matches or the search is empty.
+ * Nadia's review (jollify, 2026-12-11): typing a font's name and pressing Enter chose nothing.
+ */
+export function chosenBySearch<T extends Record<string, any>>(data: readonly T[], search: string, textField = 'text', childrenField = 'children'): T | undefined {
+    const term = search.trim().toLowerCase();
+    if (!term) return undefined;
+    const options: T[] = [];
+    const walk = (items: readonly T[]) => {
+        for (const item of items) {
+            const children = item[childrenField];
+            if (Array.isArray(children)) walk(children);
+            else options.push(item);
+        }
+    };
+    walk(filterOptions(data, term, textField, childrenField));
+    return options.find(o => String(o[textField] ?? '').trim().toLowerCase() === term) ?? options[0];
+}

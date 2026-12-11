@@ -1,4 +1,4 @@
-import { filterOptions } from '../../src/Editors/Select/filterOptions';
+import { chosenBySearch, filterOptions } from '../../src/Editors/Select/filterOptions';
 
 // A font list as a juel-select gets it: groups, each option drawn in itself through a style field.
 const fonts = [
@@ -35,5 +35,28 @@ describe('juel-select search (filterOptions)', () => {
 
     test('other field names', () => {
         expect(filterOptions([{ name: 'Apple', kids: [{ name: 'Pear' }] }], 'pea', 'name', 'kids')).toEqual([{ name: 'Apple', kids: [{ name: 'Pear' }] }]);
+    });
+});
+
+describe('chosenBySearch (Enter in the search box)', () => {
+    const fonts: Record<string, any>[] = [
+        { text: 'Recent', children: [{ text: 'Nunito', value: 'Nunito' }] },
+        { text: 'Serif', children: [{ text: 'Merriweather', value: 'Merriweather' }, { text: 'Gelasio', value: 'Gelasio' }] },
+        { text: 'Sans', children: [{ text: 'Nunito Sans', value: 'Nunito Sans' }, { text: 'Source Sans 3', value: 'Source Sans 3' }] },
+    ];
+
+    it('chooses the option named exactly as typed, whatever its case', () => {
+        expect(chosenBySearch(fonts, 'nunito sans')?.value).toBe('Nunito Sans');
+        expect(chosenBySearch(fonts, ' GELASIO ')?.value).toBe('Gelasio');
+    });
+
+    it('else the first that matches, in the order shown', () => {
+        expect(chosenBySearch(fonts, 'source')?.value).toBe('Source Sans 3');
+        expect(chosenBySearch(fonts, 'nun')?.value).toBe('Nunito');
+    });
+
+    it('nothing when nothing matches or nothing is typed', () => {
+        expect(chosenBySearch(fonts, 'Comic')).toBeUndefined();
+        expect(chosenBySearch(fonts, '  ')).toBeUndefined();
     });
 });

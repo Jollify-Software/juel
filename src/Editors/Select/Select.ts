@@ -4,7 +4,7 @@ import { ifDefined } from 'lit/directives/if-defined.js';
 import { Subject } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import '../../Buttons/Button/Button';
-import { filterOptions } from './filterOptions';
+import { chosenBySearch, filterOptions } from './filterOptions';
 
 /** What an empty list says when its page gives no placeholder of its own. */
 const DefaultPlaceholder = 'Choose…';
@@ -124,6 +124,25 @@ export class JuelSelect extends LitElement {
     this.searchSubject.next(target.value || ''); // Push input value into the subject
   }
 
+  /**
+   * Enter in the search box chooses: the option named exactly as typed, else the first that matches (`chosenBySearch`).
+   * It doesn't submit the form round it.
+   */
+  private handleSearchKeydown(e: KeyboardEvent) {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    const typed = (e.target as HTMLInputElement).value || '';
+    this.searchTerm = typed; // not waiting for the debounce: what she typed is what's searched
+    const item = chosenBySearch(this.data, typed, this.textField, this.childrenField);
+    if (!item) return;
+    this.value = item[this.valueField];
+    this.dispatchEvent(new CustomEvent('value-changed', {
+      detail: { value: this.value },
+      bubbles: true,
+      composed: true,
+    }));
+  }
+
   private handleChange() {
     const selectedOption = this.selectElement.selectedOptions[0];
     // The placeholder option's value is '' (not JSON): it means no value.
@@ -222,7 +241,10 @@ export class JuelSelect extends LitElement {
         ? html`<input
             type="text"
             placeholder="Search..."
+            aria-label=${`Search ${this.label ?? ''}`.trim()}
+            title="Type a name, then Enter to choose it"
             @input="${this.handleInputChange}"
+            @keydown="${this.handleSearchKeydown}"
           />`
         : ''}
       <div class="row" part="row">
