@@ -39,7 +39,7 @@ describe('juel-select search (filterOptions)', () => {
 });
 
 describe('chosenBySearch (Enter in the search box)', () => {
-    const fonts = [
+    const fonts: Record<string, any>[] = [
         { text: 'Recent', children: [{ text: 'Nunito', value: 'Nunito' }] },
         { text: 'Serif', children: [{ text: 'Merriweather', value: 'Merriweather' }, { text: 'Gelasio', value: 'Gelasio' }] },
         { text: 'Sans', children: [{ text: 'Nunito Sans', value: 'Nunito Sans' }, { text: 'Source Sans 3', value: 'Source Sans 3' }] },
