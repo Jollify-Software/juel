@@ -7,10 +7,11 @@
 // rule (letters stretch with the bend), then each outline is simplified (WA0: a must, 1/500 em).
 //
 // Part 1 (night 44): the outline pipeline, the shapes Straight, Arch up, Arch down and Bulge, a fill and an
-// outline, and the recipe read back. The other shapes and finishes of §3 come in later parts.
+// outline, and the recipe read back. Part 2: Pinch, Slant up, Slant down, Wave. The other shapes and finishes of §3
+// come in later parts.
 
 /** The shapes so far (§3's gallery; the rest follow). */
-export const WordArtShapes = ['straight', 'arch-up', 'arch-down', 'bulge'] as const;
+export const WordArtShapes = ['straight', 'arch-up', 'arch-down', 'bulge', 'pinch', 'slant-up', 'slant-down', 'wave'] as const;
 export type WordArtShape = typeof WordArtShapes[number];
 
 /** What makes a Word art: saved in the picture, so Edit reopens it as words. */
@@ -20,7 +21,7 @@ export interface WordArtRecipe {
     /** The font family's name, as the font lists show it. */
     font: string;
     shape: WordArtShape;
-    /** How much of the shape, 0 (straight) to 1 (the most: an arch of half a circle, a bulge of double height). */
+    /** How much of the shape, 0 (straight) to 1 (the most: an arch of half a circle, a bulge of double height, a pinch to half). */
     amount: number;
     /** The fill colour (any SVG colour). */
     fill: string;
@@ -156,9 +157,18 @@ export function bendContours(contours: Contour[], shape: WordArtShape, amount: n
             ? ([x, y]) => { const t = ((x - x0) / width - 0.5) * span, r = radius + (y1 - y); return [cx + r * Math.sin(t), y1 + radius - r * Math.cos(t)]; }
             // A smile: the centre above; the top of the words on the circle, the rest outward.
             : ([x, y]) => { const t = ((x - x0) / width - 0.5) * span, r = radius + (y - y0); return [cx + r * Math.sin(t), y0 - radius + r * Math.cos(t)]; };
+    } else if (shape === 'bulge' || shape === 'pinch') {
+        // Bulge: taller in the middle, the height scaled by a sine across the width. Pinch: shorter there (to half).
+        const k = shape === 'bulge' ? a : -a / 2;
+        move = ([x, y]) => [x, middle + (y - middle) * (1 + k * Math.sin(Math.PI * (x - x0) / width))];
+    } else if (shape === 'slant-up' || shape === 'slant-down') {
+        // Slant: each point raised (or lowered) by how far along it is; letters keep upright sides. 1: half the width.
+        const rise = (shape === 'slant-up' ? -1 : 1) * a * width / 2;
+        move = ([x, y]) => [x, y + rise * ((x - x0) / width - 0.5)];
     } else {
-        // Bulge: taller in the middle, the height scaled by a sine across the width.
-        move = ([x, y]) => [x, middle + (y - middle) * (1 + a * Math.sin(Math.PI * (x - x0) / width))];
+        // Wave: one full wave across the width, up then down; 1: as high as the letters.
+        const height = y1 - y0;
+        move = ([x, y]) => [x, y - a * height * Math.sin(2 * Math.PI * (x - x0) / width)];
     }
     return contours.map(c => c.map(move));
 }

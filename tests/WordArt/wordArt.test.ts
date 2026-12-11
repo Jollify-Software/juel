@@ -65,6 +65,25 @@ describe('word art outlines', () => {
         expect(height(bulged[2])).toBeGreaterThan(height(bulged[0]) * 1.2);
     });
 
+    test('pinch makes the middle letter shorter than the ends', () => {
+        const pinched = bendContours(layoutWords(['ABCDE'], font), 'pinch', 1);
+        expect(height(pinched[2])).toBeLessThan(height(pinched[0]) * 0.85);
+    });
+
+    test('slant up raises the last letter above the first; slant down lowers it', () => {
+        const letters = layoutWords(['ABCDE'], font);
+        const up = bendContours(letters, 'slant-up', 0.5), down = bendContours(letters, 'slant-down', 0.5);
+        expect(centreY(up[4])).toBeLessThan(centreY(up[0]) - 20);
+        expect(centreY(down[4])).toBeGreaterThan(centreY(down[0]) + 20);
+    });
+
+    test('wave lifts the first quarter and drops the third', () => {
+        const waved = bendContours(layoutWords(['ABCDEFGH'], font), 'wave', 0.5);
+        const flat = layoutWords(['ABCDEFGH'], font);
+        expect(centreY(waved[1])).toBeLessThan(centreY(flat[1]) - 5);
+        expect(centreY(waved[6])).toBeGreaterThan(centreY(flat[6]) + 5);
+    });
+
     test('simplifying keeps a box a box and drops points on a straight edge', () => {
         expect(simplifyContour([[0, 0], [5, 0], [10, 0], [10, 10], [0, 10]], 0.2)).toEqual([[0, 0], [10, 0], [10, 10], [0, 10]]);
         const round = layoutWords(['O'], font)[0];
