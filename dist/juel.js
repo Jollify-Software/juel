@@ -3066,15 +3066,15 @@ ${M9(this.code(e,t))}
                         ${t}${n?e0`<span class=${this.descending?"":"up"}>${eln("chevron-down")}</span>`:e3}
                     </button>
                 </div>`},o=this.selection.focus;return e0`
-            <div class="list ${t?"grid":""} ${(null==(e=this.dropOn)?void 0:e.kind)==="view"?"dropping":""}" part="list" role="listbox" tabindex="0"
+            <div class="list ${t?"grid":""} ${(null==(e=this.dropOn)?void 0:e.kind)==="view"?"dropping":""}" part="list" role=${t?"listbox":"grid"} tabindex="0"
                 aria-label=${this.query?`Results for ${this.query}`:this.path?esE(this.path):this.rootLabel}
                 aria-multiselectable=${"multiple"===this.selectionMode?"true":"false"}
                 aria-activedescendant=${o?`item-${this.items.findIndex(e=>e.path===o)}`:e3}
                 @keydown=${this.onListKeydown}
                 @dragenter=${this.onDragEnter} @dragover=${this.onDragOver} @dragleave=${this.onDragLeave} @drop=${this.onDrop}>
                 ${t?e3:e0`
-                    <div class="row head" role="presentation">
-                        <div class="cell">
+                    <div class="row head" role="row">
+                        <div class="cell" role="columnheader" aria-label="Select">
                             ${"multiple"===this.selectionMode?e0`
                                 <button class="check ${n?"some":""}" role="checkbox" aria-label="Select all" tabindex="-1"
                                     aria-checked=${r?"true":n?"mixed":"false"} @click=${this.onCheckAll}>${eln(n?"dash":"check")}</button>`:e3}
@@ -3104,7 +3104,7 @@ ${M9(this.code(e,t))}
                 @keydown=${t=>this.onRenameKeydown(t,e)}
                 @click=${e=>e.stopPropagation()} @dblclick=${e=>e.stopPropagation()}
                 @blur=${t=>void this.commitRename(e,t.target)}>`:e0`<span class="label">${e.name}</span>`,u=this.query&&esO(e.path)!==this.path?e0`<span class="where muted" title=${esO(e.path)||this.rootLabel}>${esO(e.path)?esE(esO(e.path)):this.rootLabel}</span>`:e3,h=s&&this.storage?this.thumbnails.get(this.storage,e):void 0;return e0`
-            <div class="${s?"tile":"row"} item ${n?"focus":""} ${a?"drop-target":""}" id=${`item-${t}`} role="option" aria-selected=${r?"true":"false"}
+            <div class="${s?"tile":"row"} item ${n?"focus":""} ${a?"drop-target":""}" id=${`item-${t}`} role=${s?"option":"row"} aria-selected=${r?"true":"false"}
                 data-path=${e.path} data-kind=${e.kind} draggable=${this.canWrite&&!i?"true":"false"}
                 @dragstart=${t=>this.onRowDragStart(t,e)} @dragend=${this.onRowDragEnd}
                 @click=${t=>this.onRowClick(t,e)}
@@ -3118,12 +3118,12 @@ ${M9(this.code(e,t))}
                     <div class="name" title=${e.name}>${d}${i?e3:c}</div>
                     <div class="sub muted">${u!==e3?u:"folder"===e.kind?ela(e):els(e.modified)}</div>
                     ${a?this.dropBadge():e3}`:e0`
-                    <div class="cell">${l}</div>
-                    <div class="cell name" title=${e.name}>
+                    <div class="cell" role="gridcell">${l}</div>
+                    <div class="cell name" role="gridcell" title=${e.name}>
                         ${eli(o)}${d}${i?e3:e0`${u}${a?this.dropBadge():e3}${c}`}
                     </div>
-                    <div class="cell modified muted">${els(e.modified)}</div>
-                    <div class="cell size muted">${ela(e)}</div>`}
+                    <div class="cell modified muted" role="gridcell">${els(e.modified)}</div>
+                    <div class="cell size muted" role="gridcell">${ela(e)}</div>`}
             </div>`}renderQuota(){var e;let t=this.quota;if(!(null==t?void 0:t.quota))return e3;let r=null!=(e=t.usage)?e:0,n=Math.min(1,r/t.quota),i=t.lasting?"":"The browser may clear these files if space runs short.";return e0`
             <div class="quota ${n>.9?"full":""}" part="quota" title=${i}>
                 <span class="meter" role="meter" aria-label="Storage used" aria-valuemin="0" aria-valuemax=${t.quota} aria-valuenow=${r}

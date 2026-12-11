@@ -1255,15 +1255,15 @@ export class JuelFileManager extends LitElement {
         };
         const focus = this.selection.focus;
         return html`
-            <div class="list ${grid ? 'grid' : ''} ${this.dropOn?.kind === 'view' ? 'dropping' : ''}" part="list" role="listbox" tabindex="0"
+            <div class="list ${grid ? 'grid' : ''} ${this.dropOn?.kind === 'view' ? 'dropping' : ''}" part="list" role=${grid ? 'listbox' : 'grid'} tabindex="0"
                 aria-label=${this.query ? `Results for ${this.query}` : this.path ? nameOf(this.path) : this.rootLabel}
                 aria-multiselectable=${this.selectionMode === 'multiple' ? 'true' : 'false'}
                 aria-activedescendant=${focus ? `item-${this.items.findIndex(i => i.path === focus)}` : nothing}
                 @keydown=${this.onListKeydown}
                 @dragenter=${this.onDragEnter} @dragover=${this.onDragOver} @dragleave=${this.onDragLeave} @drop=${this.onDrop}>
                 ${grid ? nothing : html`
-                    <div class="row head" role="presentation">
-                        <div class="cell">
+                    <div class="row head" role="row">
+                        <div class="cell" role="columnheader" aria-label="Select">
                             ${this.selectionMode === 'multiple' ? html`
                                 <button class="check ${some ? 'some' : ''}" role="checkbox" aria-label="Select all" tabindex="-1"
                                     aria-checked=${all ? 'true' : some ? 'mixed' : 'false'} @click=${this.onCheckAll}>${icon(some ? 'dash' : 'check')}</button>` : nothing}
@@ -1312,7 +1312,7 @@ export class JuelFileManager extends LitElement {
             ? html`<span class="where muted" title=${folderOf(record.path) || this.rootLabel}>${folderOf(record.path) ? nameOf(folderOf(record.path)) : this.rootLabel}</span>` : nothing;
         const thumb = grid && this.storage ? this.thumbnails.get(this.storage, record) : undefined;
         return html`
-            <div class="${grid ? 'tile' : 'row'} item ${focused ? 'focus' : ''} ${dropping ? 'drop-target' : ''}" id=${`item-${index}`} role="option" aria-selected=${selected ? 'true' : 'false'}
+            <div class="${grid ? 'tile' : 'row'} item ${focused ? 'focus' : ''} ${dropping ? 'drop-target' : ''}" id=${`item-${index}`} role=${grid ? 'option' : 'row'} aria-selected=${selected ? 'true' : 'false'}
                 data-path=${record.path} data-kind=${record.kind} draggable=${this.canWrite && !renaming ? 'true' : 'false'}
                 @dragstart=${(e: DragEvent) => this.onRowDragStart(e, record)} @dragend=${this.onRowDragEnd}
                 @click=${(e: MouseEvent) => this.onRowClick(e, record)}
@@ -1326,12 +1326,12 @@ export class JuelFileManager extends LitElement {
                     <div class="name" title=${record.name}>${name}${renaming ? nothing : actions}</div>
                     <div class="sub muted">${where !== nothing ? where : record.kind === 'folder' ? formatItemSize(record) : formatDate(record.modified)}</div>
                     ${dropping ? this.dropBadge() : nothing}` : html`
-                    <div class="cell">${check}</div>
-                    <div class="cell name" title=${record.name}>
+                    <div class="cell" role="gridcell">${check}</div>
+                    <div class="cell name" role="gridcell" title=${record.name}>
                         ${kindIcon(kind)}${name}${renaming ? nothing : html`${where}${dropping ? this.dropBadge() : nothing}${actions}`}
                     </div>
-                    <div class="cell modified muted">${formatDate(record.modified)}</div>
-                    <div class="cell size muted">${formatItemSize(record)}</div>`}
+                    <div class="cell modified muted" role="gridcell">${formatDate(record.modified)}</div>
+                    <div class="cell size muted" role="gridcell">${formatItemSize(record)}</div>`}
             </div>`;
     }
 
