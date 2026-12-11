@@ -41,6 +41,20 @@ describe('pasted spreadsheet cells become a table (OL5)', () => {
         view.destroy();
     });
 
+    test('at the end of a line with more after it, a blank line after the table', () => {
+        const view = editor('Sales:\nThat was the year.', 'Sales:'.length);
+        expect(pasteCells(view, CELLS)).toBe(true);
+        expect(view.state.doc.toString()).toBe(`Sales:\n\n${TABLE}\n\nThat was the year.`);
+        view.destroy();
+    });
+
+    test('on an empty line straight after a line of text, a blank line before the table', () => {
+        const view = editor('Sales:\n\nAfter.', 'Sales:\n'.length);
+        expect(pasteCells(view, CELLS)).toBe(true);
+        expect(view.state.doc.toString()).toBe(`Sales:\n\n${TABLE}\n\nAfter.`);
+        view.destroy();
+    });
+
     test('inside a code block, tabs are meant: not a table', () => {
         const doc = '```\n\n```';
         const view = editor(doc, 4);
