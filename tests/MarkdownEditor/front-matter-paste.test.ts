@@ -1,6 +1,6 @@
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { frontMatterChip, selectBody } from '../../src/Editors/MarkdownEditor/FrontMatterChip';
+import { frontMatterChip, frontMatterMerged, mergedFrontMatter, selectBody } from '../../src/Editors/MarkdownEditor/FrontMatterChip';
 
 // The chip's icons are Parcel data-url imports, which jest can't resolve; the chip's look isn't under test here.
 jest.mock('../../src/_Modules/Icons/Lucide', () => ({ lucideIcon: () => '' }));
@@ -52,5 +52,24 @@ describe('front-matter chip: pasting front matter (W12.6)', () => {
         view.dispatch({ changes: { from, to, insert: '---\nx: 1\n---\n' }, userEvent: 'input.type' });
         expect(view.state.doc.toString()).toBe('---\ntheme: old\n---\n---\nx: 1\n---\n');
         view.destroy();
+    });
+
+    // UX-FIXES W2.4 (QUESTIONS §88 Q2): the blocks merge into one, the pasted values winning; one undo step.
+    test('a pasted block keeps the old block\'s other settings, the pasted values winning, in one change', () => {
+        const view = editor('---\ntheme: old\nfooter: Seawhistle\ntags:\n  - dogs\n---\n# Old');
+        selectBody(view);
+        let merged = 0;
+        const before = view.state;
+        const changed = new EditorView({ state: before, parent: document.body, dispatchTransactions: trs => { merged += trs.filter(t => t.annotation(frontMatterMerged)).length; changed.update(trs); } });
+        paste(changed, '---\ntitle: New deck\ntheme: new\n---\n# New');
+        expect(changed.state.doc.toString()).toBe('---\ntitle: New deck\ntheme: new\nfooter: Seawhistle\ntags:\n  - dogs\n---\n# New');
+        expect(merged).toBe(1);
+        changed.destroy();
+        view.destroy();
+    });
+
+    test('mergedFrontMatter: pasted lines first, then the old keys it lacks (with their indented lines)', () => {
+        expect(mergedFrontMatter('---\na: 1\nb:\n  - x\nc: 3\n---', '---\nc: 30\nd: 4\n---')).toBe('---\nc: 30\nd: 4\na: 1\nb:\n  - x\n---');
+        expect(mergedFrontMatter('---\nTheme: old\n---', '---\ntheme: new\n---')).toBe('---\ntheme: new\n---');
     });
 });
