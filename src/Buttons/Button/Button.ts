@@ -35,6 +35,14 @@ export class JuelButton extends InputBase {
     // The glyph after the label instead of before it (a Next button's
     // right chevron, say). No effect without a label.
     @property({ type: Boolean, attribute: 'glyph-end' }) glyphEnd: boolean = false;
+    // One choice of a group (juel-segmented's radios): the inner <button> takes this
+    // role, so assistive tech meets one control, not a button inside a radio (axe
+    // nested-interactive). Leave the host without a role or a tabindex.
+    @property({ attribute: 'button-role' }) buttonRole?: string;
+    // With button-role (radio, checkbox, switch): whether it is chosen (aria-checked).
+    @property({ type: Boolean, attribute: 'button-checked' }) buttonChecked: boolean = false;
+    // The inner <button>'s tabindex, for a roving tabindex in a group (-1 or 0).
+    @property({ attribute: 'button-tabindex' }) buttonTabindex?: string;
 
     constructor() {
         super();
@@ -69,6 +77,8 @@ export class JuelButton extends InputBase {
         let klass = this.getInputClass();
         return html`<button ${ref(this.input)} type="${this.submit ? "submit" : "button"}" part="button" class="${klass}"
                 ?disabled=${this.disabled} aria-label=${ifDefined(this.buttonLabel || undefined)}
+                role=${ifDefined(this.buttonRole || undefined)} aria-checked=${ifDefined(this.buttonRole ? String(!!this.buttonChecked) : undefined)}
+                tabindex=${ifDefined(this.buttonTabindex || undefined)}
                 aria-pressed=${ifDefined(this.toggle || this.pressed ? String(!!this.pressed) : undefined)} @click="${this.onClick}"><slot>${when(this.glyph && !(this.glyphEnd && this.label), () => html`<div class="icon sm ${this.label ? 'labelled' : ''}" style="${styleMap(iconStyle)}"></div>`)}${this.label}${when(this.glyph && this.glyphEnd && this.label, () => html`<div class="icon sm labelled end" style="${styleMap(iconStyle)}"></div>`)}</slot>${when(this.caret, () => html`<div class="icon caret" part="caret" aria-hidden="true"
                     style="${styleMap({ 'mask-image': `url("${lucideIcon('lucide-chevron-down')}")`, 'mask-repeat': 'no-repeat', 'mask-position': 'center' })}"></div>`)}</button>`;
     }

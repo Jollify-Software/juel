@@ -91,7 +91,12 @@ export class JuelMarkdownEditor extends LitElement {
   @property({ attribute: 'suggestions-live', reflect: true, converter: { fromAttribute: (value: string | null) => value !== 'false', toAttribute: (value: boolean) => value ? 'true' : 'false' } })
   suggestionsLive: boolean = true;
 
+  /** The text box's accessible name ("Script", "Notes"): its aria-label. Empty (the default): "Text". */
+  @property({ type: String, attribute: 'editor-label' })
+  editorLabel: string = '';
+
   private editorView?: EditorView;
+  private labelCompartment = new Compartment();
   private suggestionsCompartment = new Compartment();
   private readonlyCompartment = new Compartment();
   private lookCompartment = new Compartment();
@@ -140,6 +145,7 @@ export class JuelMarkdownEditor extends LitElement {
           this.chipCompartment.of(this.chipExtensions()),
           this.suggestionsCompartment.of(this.suggestionExtensions()),
           this.readonlyCompartment.of(EditorState.readOnly.of(this.readonly)),
+          this.labelCompartment.of(this.labelExtension()),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
               this.content = update.state.doc.toString();
@@ -151,6 +157,11 @@ export class JuelMarkdownEditor extends LitElement {
         ],
       })
     });
+  }
+
+  /** The content element's name, so a screen reader (and axe's aria-input-field-name) has one. */
+  private labelExtension() {
+    return EditorView.contentAttributes.of({ 'aria-label': this.editorLabel || 'Text' });
   }
 
   updated(changed: PropertyValues) {
@@ -176,6 +187,9 @@ export class JuelMarkdownEditor extends LitElement {
     }
     if (changed.has('suggestions') || changed.has('suggest') || changed.has('suggestionsLive')) {
       this.editorView.dispatch({ effects: this.suggestionsCompartment.reconfigure(this.suggestionExtensions()) });
+    }
+    if (changed.has('editorLabel') && changed.get('editorLabel') !== undefined) {
+      this.editorView.dispatch({ effects: this.labelCompartment.reconfigure(this.labelExtension()) });
     }
     if (changed.has('readonly')) {
       this.editorView.dispatch({

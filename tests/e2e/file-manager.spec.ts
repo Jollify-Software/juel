@@ -53,6 +53,19 @@ test('lists a folder, folders first, and sorts by a column', async ({ page }) =>
     expect(await names(page)).toEqual(['Data', 'Empty folder', 'Pictures', 'Styles', 'Video', 'logo.png', 'notes.md']);
 });
 
+test('the list is a grid of rows and cells; the tiles a listbox of options (axe: required children and parents)', async ({ page }) => {
+    await expect(list(page)).toHaveAttribute('role', 'grid');
+    await expect(page.locator('juel-file-manager .row.head')).toHaveAttribute('role', 'row');
+    await expect(page.locator('juel-file-manager .row.head .cell')).toHaveCount(4);
+    expect(await page.locator('juel-file-manager .row.head .cell').evaluateAll(cs => cs.map(c => c.getAttribute('role')))).toEqual(['columnheader', 'columnheader', 'columnheader', 'columnheader']);
+    await expect(row(page, 'notes.md')).toHaveAttribute('role', 'row');
+    expect(await row(page, 'notes.md').locator('.cell').evaluateAll(cs => cs.map(c => c.getAttribute('role')))).toEqual(['gridcell', 'gridcell', 'gridcell', 'gridcell']);
+    await page.locator('juel-file-manager .bar [data-command="view"]').click();
+    await menuItem(page, 'view-grid').click();
+    await expect(list(page)).toHaveAttribute('role', 'listbox');
+    await expect(row(page, 'notes.md')).toHaveAttribute('role', 'option');
+});
+
 test('opens folders, and the breadcrumb goes back', async ({ page }) => {
     await row(page, 'Pictures').dblclick();
     expect(await crumbs(page)).toEqual(['My files', 'Pictures']);

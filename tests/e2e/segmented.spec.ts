@@ -6,10 +6,12 @@ test('segmented: a click and the arrow keys choose; value-changed says so', asyn
     await page.waitForFunction(() => (window as any).exampleReady);
     const align = page.locator('#align');
     await expect(align.getByRole('radio')).toHaveCount(4);
-    await expect(align.locator('juel-button[data-value="left"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(align.getByRole('radio', { name: 'Left' })).toHaveAttribute('aria-checked', 'true');
+    // The radio is the inner <button>: the host is no role and no tab stop of its own (axe nested-interactive).
+    await expect(align.locator('juel-button[role], juel-button[tabindex], juel-button[aria-checked]')).toHaveCount(0);
     await align.locator('juel-button[data-value="center"]').click();
     await expect(page.locator('#log')).toHaveText('align: center');
-    await expect(align.locator('juel-button[data-value="left"]')).toHaveAttribute('aria-checked', 'false');
+    await expect(align.getByRole('radio', { name: 'Left' })).toHaveAttribute('aria-checked', 'false');
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('#log')).toHaveText('align: right');
     await page.keyboard.press('End');
@@ -17,7 +19,8 @@ test('segmented: a click and the arrow keys choose; value-changed says so', asyn
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('#log')).toHaveText('align: left');
     // Only the chosen one is in the tab order.
-    await expect(align.locator('juel-button[tabindex="0"]')).toHaveCount(1);
+    await expect(align.locator('juel-button button[tabindex="0"]')).toHaveCount(1);
+    await expect(align.getByRole('radio', { name: 'Left' })).toBeFocused();
     // Choosing the chosen one again does nothing without clearable...
     await align.locator('juel-button[data-value="left"]').click();
     await expect(page.locator('#log')).toHaveText('align: left');
@@ -48,7 +51,7 @@ test('segmented: clearable clears on a second click', async ({ page }) => {
     await expect(page.locator('#log')).toHaveText('weight: bold');
     await weight.locator('juel-button[data-value="bold"]').click();
     await expect(page.locator('#log')).toHaveText('weight: null');
-    await expect(weight.locator('juel-button[aria-checked="true"]')).toHaveCount(0);
+    await expect(weight.locator('juel-button button[aria-checked="true"]')).toHaveCount(0);
 });
 
 test('segmented: stretch shares the width; without it the group keeps its own size', async ({ page }) => {
