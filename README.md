@@ -15,6 +15,14 @@ The Juel library can be used via CDN, just add the following script tag to your 
 <script src="https://cdn.jsdelivr.net/gh/Jollify-Software/juel/dist/juel.js"></script>
 ```
 
+### `juel-site.js`: only what a website needs
+
+`dist/juel-site.js` (about 45 kB, against about 5 MB for `juel.js`) defines only `<juel-send-form>`, `<juel-cart>` and
+`<juel-buy-button>`: the elements Jollify's website templates put on their pages. It has no `window.juel`, no jQuery
+and none of Juel's shared styles. `dist/juel-site.json` lists the elements it defines; `npm run build:site` writes both
+(`tools/site-manifest.mjs` follows `juel-site.ts`'s imports). Jollify exports a website with it when every `juel-*`
+element on its pages is in that list, and with no Juel at all on a page that uses none.
+
 # Global JavaScript API
 
 Loading `juel.js` exposes a global `window.juel` object, in addition to the custom elements. This is a public API surface — external code calls into it directly (e.g. the Blazor bindings project talks to Juel through this via JS interop), so its shape should be treated as a compatibility contract, not internal detail.
