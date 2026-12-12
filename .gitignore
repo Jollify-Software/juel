@@ -3,6 +3,8 @@ node_modules
 
 dist
 !dist/juel.js
+!dist/juel-site.js
+!dist/juel-site.json
 
 test-results
 playwright-report

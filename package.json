@@ -7,6 +7,14 @@
       "distDir": "./dist",
       "context": "browser"
     },
+    "site": {
+      "source": "juel-site.ts",
+      "distDir": "./dist",
+      "context": "browser",
+      "outputFormat": "global",
+      "isLibrary": false,
+      "sourceMap": false
+    },
     "demoAgent": {
       "source": "src/_Modules/Demo/demo-agent.ts",
       "distDir": "./dist",
@@ -21,7 +29,8 @@
   ],
   "scripts": {
     "dev": "parcel build juel.ts --target default --no-optimize --no-scope-hoist && npx copyfiles dist/*.* examples -f",
-    "build": "del .parcel-cache && parcel build juel.ts --target default && npm run build:agent && npm run pdfjs",
+    "build": "del .parcel-cache && parcel build juel.ts --target default && npm run build:agent && npm run build:site && npm run pdfjs",
+    "build:site": "parcel build --target site --no-cache && node tools/site-manifest.mjs",
     "build:agent": "parcel build --target demoAgent --no-cache",
     "pdfjs": "node tools/copy-pdfjs.mjs",
     "debug": "node --inspect-brk ./node_modules/parcel/lib/cli.js build juel.ts",
