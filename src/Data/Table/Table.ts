@@ -438,7 +438,7 @@ export class JuelTable extends LitElement {
     }
     button.add:hover, button.remove:hover { background: var(--juel-hover, #f0f0f0); }
     button.add:focus-visible, button.remove:focus-visible { outline: 2px solid var(--juel-accent, #007bff); outline-offset: 1px; }
-    button.add { color: var(--juel-add, #1f7a35); }
+    button.add { color: var(--juel-add, inherit); }
     button.add .tool-icon, button.remove .tool-icon { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; background: currentColor;
       -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
     button.remove { visibility: hidden; }
