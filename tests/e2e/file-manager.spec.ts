@@ -104,6 +104,21 @@ test('selects by click, Ctrl, Shift, checkbox and select-all; the bar follows', 
     expect(await selected(page)).toEqual([]);
 });
 
+// UX-FIXES W3.2 (2026-12-12): the ticks were 20 px (18 measured) hit areas; now 28 px, the circle drawn inside.
+test('the ticks are at least 28 px to hit, and a tick still selects', async ({ page }) => {
+    const sizes = await page.locator('juel-file-manager .check').evaluateAll(els => els.map(e => {
+        const r = e.getBoundingClientRect();
+        return [Math.round(r.width), Math.round(r.height)];
+    }));
+    expect(sizes.length).toBeGreaterThan(1);
+    for (const [w, h] of sizes) {
+        expect(w).toBeGreaterThanOrEqual(28);
+        expect(h).toBeGreaterThanOrEqual(28);
+    }
+    await row(page, 'notes.md').locator('.check').click();
+    expect(await selected(page)).toEqual(['notes.md']);
+});
+
 test('the keyboard: arrows, Shift, Enter, Backspace, Escape, Ctrl+A', async ({ page }) => {
     await list(page).focus();
     await page.keyboard.press('ArrowDown');
