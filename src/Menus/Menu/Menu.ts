@@ -221,6 +221,10 @@ export class JuelMenu extends CollapsibleBase {
       e.preventDefault();
       this.openedByKeyboard = true;
       this.show();
+    } else if (e.key === 'ArrowDown' && this.items.length) {
+      // Open already (a click opened it, focus still on the trigger): ArrowDown goes into it (Nadia's round 2, N2).
+      e.preventDefault();
+      this.items[0].focus();
     } else if (e.key === 'Enter' || e.key === ' ') {
       this.openedByKeyboard = true;
     }

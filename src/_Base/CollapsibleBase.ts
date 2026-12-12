@@ -126,6 +126,9 @@ export class CollapsibleBase extends JuelComponent {
 
   private onDocumentKeydown = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
+    // Cancelled as well as stopped: in a modal <dialog> Escape's default is to close the dialog, which took a New
+    // dialog's typed title with it when only the menu was meant to close (Nadia's round 2, N2).
+    e.preventDefault();
     e.stopPropagation();
     this.hide();
     this.onDismissedByKey();
