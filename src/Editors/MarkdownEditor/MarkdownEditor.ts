@@ -8,7 +8,7 @@ import { redo, redoDepth, selectAll, undo, undoDepth } from '@codemirror/command
 import { findNext, openSearchPanel, SearchQuery, setSearchQuery } from '@codemirror/search';
 import { FrontMatter, proseFont, writerLook } from './WriterLook';
 import { dividers, MarkdownDivider, setDividersEffect } from './Dividers';
-import { frontMatterChip, selectBody } from './FrontMatterChip';
+import { frontMatterChip, frontMatterMerged, selectBody } from './FrontMatterChip';
 import { cellsPaste } from './CellsPaste';
 import { listCarryOn } from './ListCarryOn';
 import { codeCarryOn } from './CodeCarryOn';
@@ -151,6 +151,9 @@ export class JuelMarkdownEditor extends LitElement {
               this.content = update.state.doc.toString();
               const external = update.transactions.some(t => t.annotation(External));
               if (!external) this.emitContentChanged(update.changes);
+              if (update.transactions.some(t => t.annotation(frontMatterMerged))) {
+                this.dispatchEvent(new CustomEvent(MarkdownEditorEvents.frontMatterMerged, { bubbles: true, composed: true }));
+              }
             }
             if (update.docChanged || update.selectionSet) this.emitCursorChanged(update.state);
           }),

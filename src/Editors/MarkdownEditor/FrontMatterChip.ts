@@ -3,7 +3,7 @@
 // names it. Clicking the name fires `front-matter-open` (the app opens its own
 // settings dialog); the chevron expands it to show the YAML, and collapses it
 // again. Putting the cursor inside the block (a search, arrowing in) shows it.
-import { EditorState, Extension, Facet, Prec, StateEffect, StateField, Text, Transaction } from '@codemirror/state';
+import { Annotation, EditorState, Extension, Facet, Prec, StateEffect, StateField, Text, Transaction } from '@codemirror/state';
 import { Decoration, DecorationSet, EditorView, WidgetType, keymap } from '@codemirror/view';
 import { lucideIcon } from '../../_Modules/Icons/Lucide';
 
@@ -145,6 +145,34 @@ export function selectBody(view: EditorView): boolean {
 /** The writer's own edits at the keyboard or with the mouse; the editor's API (`replaceRange`…) uses plain `input`. */
 const WriterEdits = ['input.type', 'input.paste', 'input.drop', 'delete', 'move.drop'];
 
+/** On a paste whose front matter was merged into the old one (UX-FIXES W2.4): the editor fires `front-matter-merged`. */
+export const frontMatterMerged = Annotation.define<boolean>();
+
+/** A block's lines between its `---` lines, as entries: a top-level `key:` line with its indented (or `- `) lines after it. */
+function frontMatterEntries(block: string): { key: string | null; lines: string[] }[] {
+  const inner = block.replace(/\r\n?/g, '\n').split('\n').slice(1, -1);
+  const entries: { key: string | null; lines: string[] }[] = [];
+  for (const line of inner) {
+    const key = /^([^\s#-][^:]*?)\s*:/.exec(line)?.[1] ?? null;
+    const last = entries[entries.length - 1];
+    if (!key && last?.key && /^(\s+\S|-\s)/.test(line)) last.lines.push(line);
+    else entries.push({ key: key?.toLowerCase() ?? null, lines: [line] });
+  }
+  return entries;
+}
+
+/**
+ * Two front-matter blocks as one (UX-FIXES W2.4, QUESTIONS §88 Q2): the pasted block's lines as pasted (its values
+ * win), then the old block's keys that the pasted one doesn't have. Both with their `---` lines; the pasted closing line.
+ */
+export function mergedFrontMatter(old: string, pasted: string): string {
+  const mine = frontMatterEntries(pasted);
+  const keys = new Set(mine.map(e => e.key).filter(Boolean));
+  const kept = frontMatterEntries(old).filter(e => e.key && !keys.has(e.key));
+  const lines = pasted.replace(/\r\n?/g, '\n').split('\n');
+  return [lines[0], ...mine.flatMap(e => e.lines), ...kept.flatMap(e => e.lines), lines[lines.length - 1]].join('\n');
+}
+
 /** A paste of one piece of text that starts with its own closed front-matter block, or null. */
 function pastedFrontMatter(tr: Transaction): { fromA: number; toA: number; text: Text; block: { from: number; to: number } } | null {
   if (!tr.isUserEvent('input.paste')) return null;
@@ -180,17 +208,20 @@ function guardChip(field: StateField<ChipState>) {
       // A paste that brings its own front matter (a whole deck copied from elsewhere, W12.6) brings its settings:
       // over the whole body (Select all while folded) it replaces everything; elsewhere its block replaces the old
       // one and the rest goes where it was pasted.
+      // UX-FIXES W2.4 (§88 Q2): the two blocks become one, the pasted values winning and the old block's other
+      // settings kept; one change, so Ctrl+Z undoes it, and the editor says so (`front-matter-merged`).
       const { fromA, toA, text, block } = pasted;
       const whole = fromA <= guard && toA === start.doc.length;
       const rest = text.sliceString(Math.min(block.to + 1, text.length));
+      const merged = mergedFrontMatter(start.doc.sliceString(0, range.to), text.sliceString(0, block.to));
       const changes = whole
-        ? start.changes({ from: 0, to: start.doc.length, insert: text })
+        ? start.changes({ from: 0, to: start.doc.length, insert: merged + text.sliceString(block.to) })
         : start.changes([
-          { from: 0, to: range.to, insert: text.sliceString(0, block.to) },
+          { from: 0, to: range.to, insert: merged },
           { from: Math.max(fromA, guard), to: Math.max(toA, guard), insert: rest ? gap + rest : '' },
         ]);
-      const at = whole ? text.length : changes.mapPos(Math.max(toA, guard), 1);
-      return { changes, selection: { anchor: at }, scrollIntoView: true, userEvent: tr.annotation(Transaction.userEvent) };
+      const at = whole ? changes.newLength : changes.mapPos(Math.max(toA, guard), 1);
+      return { changes, selection: { anchor: at }, scrollIntoView: true, userEvent: tr.annotation(Transaction.userEvent), annotations: frontMatterMerged.of(true) };
     }
     let touched = false;
     const changes: { from: number; to: number; insert: string }[] = [];

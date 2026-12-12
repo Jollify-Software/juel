@@ -7,6 +7,8 @@ export const MarkdownEditorEvents = {
     cursorChanged: 'cursor-changed',
     /** The name on the front-matter chip was clicked (`front-matter-chip`). */
     frontMatterOpen: 'front-matter-open',
+    /** A paste brought its own front matter, merged into the old (the pasted values win; Ctrl+Z undoes it). */
+    frontMatterMerged: 'front-matter-merged',
     /** "More in the guide" was clicked in a suggestion's info panel: {@link MarkdownSuggestionHelp}. */
     suggestionHelp: 'suggestion-help',
 } as const;
