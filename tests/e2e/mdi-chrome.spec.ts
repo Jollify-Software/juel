@@ -166,3 +166,19 @@ test('data-hidden: a panel out of the layout and back, panes and phone tabs', as
     // Control: the unhidden instance's tabs are all three.
     expect(await page.locator('#full').evaluate(mdi => mdi.shadowRoot!.querySelectorAll('juel-tab').length)).toBe(3);
 });
+
+// UX-FIXES W3.2 (2026-12-12): the window buttons were 22 px squares (the 14 px glyph and 2 px padding); a hit area
+// is at least 28 px with a mouse (32 on touch: the same rule under `pointer: coarse`).
+test('the window buttons are at least 28 px square', async ({ page }) => {
+    await open(page);
+    const sizes = await page.evaluate(() => ['full', 'minimal'].flatMap(id =>
+        [...document.getElementById(id)!.shadowRoot!.querySelectorAll('.window-button')].map(b => {
+            const r = b.getBoundingClientRect();
+            return [Math.round(r.width), Math.round(r.height)];
+        })));
+    expect(sizes.length).toBeGreaterThan(0);
+    for (const [w, h] of sizes) {
+        expect(w).toBeGreaterThanOrEqual(28);
+        expect(h).toBeGreaterThanOrEqual(28);
+    }
+});
