@@ -1,7 +1,7 @@
 node_modules
 .parcel-cache
 
-dist
+dist/*
 !dist/juel.js
 !dist/juel-site.js
 !dist/juel-site.json
