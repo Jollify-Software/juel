@@ -129,6 +129,15 @@ juel-splitter {
     --button-icon-size: 14px;
     --button-glyph-size: 75%;
     --hover-background-color: var(--juel-hover, rgba(0, 0, 0, 0.1));
+    // A hit area of at least 28 px (32 on touch): the glyph alone made 22 px.
+    --button-min-width: 28px;
+    --button-min-height: 28px;
+}
+@media (pointer: coarse) {
+    .window-button {
+        --button-min-width: 32px;
+        --button-min-height: 32px;
+    }
 }
 
 .pane.maximized {

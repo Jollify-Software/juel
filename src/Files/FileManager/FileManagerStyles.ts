@@ -220,22 +220,35 @@ export const FileManagerStyles = css`
     .list:focus-visible .item.focus { outline: 2px solid var(--_accent); outline-offset: -2px; }
     .muted { color: var(--_muted); }
 
+    /* The tick: a 1.25rem circle (drawn by ::before) in a 1.75rem (28 px) button, so the hit area is 28 px, not 20
+       (UX-FIXES W3.2, 2026-12-12). */
     .check {
+        position: relative;
         display: grid;
         place-items: center;
-        width: 1.25rem;
-        height: 1.25rem;
+        width: 1.75rem;
+        height: 1.75rem;
         margin: auto;
         padding: 0;
-        border: 1.5px solid var(--_muted);
+        border: none;
         border-radius: 50%;
-        background: var(--_bg);
+        background: transparent;
         color: transparent;
         opacity: 0;
     }
-    .check .icon { width: 0.875rem; height: 0.875rem; stroke-width: 2.5; }
+    .check::before {
+        content: '';
+        position: absolute;
+        inset: 0.25rem;
+        box-sizing: border-box;
+        border: 1.5px solid var(--_muted);
+        border-radius: 50%;
+        background: var(--_bg);
+    }
+    .check .icon { position: relative; width: 0.875rem; height: 0.875rem; stroke-width: 2.5; }
     .item:hover .check, .check:focus-visible, :host([selecting]) .check, .head .check.some { opacity: 1; }
-    .check[aria-checked="true"], .check[aria-checked="mixed"] { opacity: 1; background: var(--_accent); border-color: var(--_accent); color: var(--juel-accent-contrast, #fff); }
+    .check[aria-checked="true"], .check[aria-checked="mixed"] { opacity: 1; color: var(--juel-accent-contrast, #fff); }
+    .check[aria-checked="true"]::before, .check[aria-checked="mixed"]::before { background: var(--_accent); border-color: var(--_accent); }
     .head .check:hover, .head .check:focus-visible { opacity: 1; }
 
     .name { display: flex; align-items: center; gap: 0.625rem; }
@@ -289,7 +302,7 @@ export const FileManagerStyles = css`
     .tile .name { min-height: 2rem; gap: 0.25rem; }
     .tile .name .label { white-space: nowrap; }
     .tile .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; }
-    .tile .check { position: absolute; top: 0.875rem; left: 0.875rem; z-index: 1; margin: 0; }
+    .tile .check { position: absolute; top: 0.625rem; left: 0.625rem; z-index: 1; margin: 0; }
     .tile .drop-badge { position: absolute; top: 0.875rem; right: 0.875rem; margin: 0; }
     .tile .rename { height: 1.75rem; }
     .list.grid:focus-visible .tile.focus { outline: 2px solid var(--_accent); outline-offset: -2px; }
