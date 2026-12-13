@@ -138,7 +138,8 @@ export class JuelSelect extends LitElement {
       top: 0;
       right: 0;
       bottom: 0;
-      width: 1.6em;
+      /* At least a 24 px target (WCAG 2.5.8): 1.6em was 21 px at the app's sizes. */
+      width: max(1.6em, 24px);
       padding: 0;
       border: 0;
       background: none;

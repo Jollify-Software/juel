@@ -54,6 +54,8 @@ export class JuelNumber extends LitElement {
     .slider-row { display: flex; align-items: center; gap: 0.4rem; }
     .slider-row input[type="range"] {
       flex: 1 1 auto; min-width: 3rem; margin: 0;
+      /* A 24 px target (WCAG 2.5.8): Chrome draws the range 16 px high; the track stays as thin. */
+      min-height: 24px;
       accent-color: var(--juel-accent, Highlight);
     }
     .slider-row .quantity { flex: none; }
