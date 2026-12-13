@@ -115,7 +115,8 @@ export const FileManagerStyles = css`
     }
     .search:focus-within { border-color: var(--_accent); }
     .search .icon { width: 1rem; height: 1rem; }
-    .search input { width: 10rem; padding: 0; border: 0; outline: none; font: inherit; color: var(--_fg); background: none; }
+    /* As tall as its pill, so the field itself is a 24 px target, not just its line of text. */
+    .search input { align-self: stretch; width: 10rem; padding: 0; border: 0; outline: none; font: inherit; color: var(--_fg); background: none; }
     .command.danger:hover { color: var(--_danger); }
     .chip {
         display: inline-flex;

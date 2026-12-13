@@ -2694,7 +2694,8 @@ ${M9(this.code(e,t))}
     }
     .search:focus-within { border-color: var(--_accent); }
     .search .icon { width: 1rem; height: 1rem; }
-    .search input { width: 10rem; padding: 0; border: 0; outline: none; font: inherit; color: var(--_fg); background: none; }
+    /* As tall as its pill, so the field itself is a 24 px target, not just its line of text. */
+    .search input { align-self: stretch; width: 10rem; padding: 0; border: 0; outline: none; font: inherit; color: var(--_fg); background: none; }
     .command.danger:hover { color: var(--_danger); }
     .chip {
         display: inline-flex;
@@ -4138,6 +4139,10 @@ ${M9(this.code(e,t))}
     .item:hover,
     :host(:focus-visible) .item {
       background: var(--menu-item-hover-background, var(--juel-hover, #eef3ff));
+    }
+    /* On a touch screen each item is a 44 px target (WCAG 2.5.5); a mouse keeps the compact rows. */
+    @media (pointer: coarse) {
+      .item { box-sizing: border-box; min-height: 44px; }
     }
     :host(:focus-visible) .item {
       outline: 2px solid var(--juel-focus, var(--primary, #0d6efd));
