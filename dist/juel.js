@@ -5157,7 +5157,8 @@ ${this.notFound}`;if(this._committed&&a===this._committed.key){var s;return("syn
   :where(form.form input:not([type=radio]):not([type=checkbox]), form.form textarea) {
     font: inherit; padding: 0.5rem 0.6rem; border: 1px solid #8a8a8a; border-radius: 0.3rem; width: 100%; box-sizing: border-box;
   }
-  :where(form.form .form-optional, form.form .form-note, form.form .form-privacy) { font-size: 0.875em; opacity: 0.8; }
+  /* Smaller, never fainter: opacity took the small print below 4.5:1 on some brands' colours (QUESTIONS \xa795). */
+  :where(form.form .form-optional, form.form .form-note, form.form .form-privacy) { font-size: 0.875em; }
   :where(form.form .form-send) { margin: 0; }
   :where(form.form button[type=submit]) { font: inherit; padding: 0.5rem 1.25rem; border-radius: 0.3rem; cursor: pointer; }
   :where(form.form .form-error) { color: #b00020; margin: 0; }
