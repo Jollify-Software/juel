@@ -28,14 +28,14 @@
     "Chrome > 50"
   ],
   "scripts": {
-    "dev": "parcel build juel.ts --target default --no-optimize --no-scope-hoist && npx copyfiles dist/*.* examples -f",
+    "dev": "parcel build juel.ts --target default --no-optimize --no-scope-hoist && node tools/copy-to-examples.mjs",
     "build": "del .parcel-cache && parcel build juel.ts --target default && npm run build:agent && npm run build:site && npm run pdfjs",
     "build:site": "parcel build --target site --no-cache && node tools/site-manifest.mjs",
     "build:agent": "parcel build --target demoAgent --no-cache",
     "pdfjs": "node tools/copy-pdfjs.mjs",
     "debug": "node --inspect-brk ./node_modules/parcel/lib/cli.js build juel.ts",
     "serve": "npm run dev && live-server --open=examples",
-    "examples": "parcel build examples/_TS/example.ts --no-optimize --no-scope-hoist --no-cache && npx copyfiles dist/example.js* examples -f",
+    "examples": "parcel build examples/_TS/example.ts --no-optimize --no-scope-hoist --no-cache && node tools/copy-to-examples.mjs example.js",
     "check": "tsc --noEmit -p .",
     "test": "jest",
     "test:browser:build": "parcel build tests/browser/files-contract.ts --no-optimize --no-scope-hoist --no-cache",
@@ -79,7 +79,6 @@
     "lodash": "^4.18.1",
     "pdfjs-dist": "6.5.438",
     "qrcode-generator": "^2.0.4",
-    "quill": "^2.0.3",
     "rxjs": "^7.8.2",
     "temml": "0.14.0",
     "tippy.js": "^6.3.7",
@@ -100,7 +99,6 @@
     "@types/jquery": "^4.0.1",
     "@types/leaflet": "^1.9.23",
     "autoprefixer": "^10.7.1",
-    "copyfiles": "^2.4.1",
     "eslint": "^10.16.0",
     "eslint-plugin-functional": "^10.0.1",
     "jest": "^30.5.2",
@@ -119,6 +117,12 @@
   "overrides": {
     "brace-expansion@^1": "1.1.21",
     "compression": "^1.8.2",
-    "deepmerge-ts": "^8.0.2"
+    "deepmerge-ts": "^8.0.2",
+    "glob": "^15.0.3",
+    "minimatch": "^11.0.13",
+    "test-exclude": "^8.0.0",
+    "serve-handler": {
+      "minimatch": "3.1.5"
+    }
   }
 }

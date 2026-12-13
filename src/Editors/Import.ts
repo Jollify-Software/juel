@@ -16,7 +16,6 @@ import './PointSelector/PointSelector';
 
 import './Style/Import';
 
-import "./HtmlEditor/HtmlEditor";
 
 import "./MarkdownEditor/MarkdownEditor";
 
