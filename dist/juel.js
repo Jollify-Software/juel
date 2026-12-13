@@ -1179,6 +1179,8 @@ juel-music.juel-music--error { color: #b00020; font-family: ui-monospace, Consol
     .slider-row { display: flex; align-items: center; gap: 0.4rem; }
     .slider-row input[type="range"] {
       flex: 1 1 auto; min-width: 3rem; margin: 0;
+      /* A 24 px target (WCAG 2.5.8): Chrome draws the range 16 px high; the track stays as thin. */
+      min-height: 24px;
       accent-color: var(--juel-accent, Highlight);
     }
     .slider-row .quantity { flex: none; }
@@ -1424,7 +1426,8 @@ juel-music.juel-music--error { color: #b00020; font-family: ui-monospace, Consol
       top: 0;
       right: 0;
       bottom: 0;
-      width: 1.6em;
+      /* At least a 24 px target (WCAG 2.5.8): 1.6em was 21 px at the app's sizes. */
+      width: max(1.6em, 24px);
       padding: 0;
       border: 0;
       background: none;
