@@ -67,3 +67,40 @@ test('collapse-mode="push" opens in the flow, and shows', async ({ page }) => {
     await page.locator('#open').click();
     await expect(page.locator('#host juel-menu-item[value="rename"]')).toBeHidden();
 });
+
+// A submenu opened its item's right always (`left: 100%`), so on a phone a long one ran off the screen (the Jollify
+// app's report "For a paper ▸", n46 P2): now right if it fits, else left, else below the item, inside the window.
+test('a submenu opens where it fits: right, else left, else below, inside the window', async ({ page }) => {
+    const choices = Array.from({ length: 9 }, (_, i) => `<juel-menu-item value="c${i}" label="Bibliography here ${i}"></juel-menu-item>`).join('');
+    const item = (id: string, left: number, width: number) => `<div style="position: absolute; top: ${40 + 60 * ['r', 'l', 'b'].indexOf(id)}px; left: ${left}px; width: ${width}px">
+        <juel-menu-item id="${id}" label="Holder">${choices}</juel-menu-item></div>`;
+    await page.goto('examples/Menus/Menu/context-menu.html');
+    await page.waitForFunction(() => (window as any).exampleReady);
+    await page.evaluate(markup => {
+        const host = document.createElement('div');
+        host.id = 'host';
+        host.innerHTML = markup;
+        document.body.prepend(host);
+    }, `<div style="position: relative; height: 400px">${item('r', 0, 100)}${item('l', 280, 100)}${item('b', 117, 182)}</div>`);
+    await page.waitForFunction(() => (document.querySelector('#b') as any)?.updateComplete);
+    const opened = async (id: string) => {
+        await page.evaluate(id => { (document.getElementById(id) as any).open = true; }, id);
+        await page.waitForTimeout(50);
+        return page.evaluate(id => {
+            const holder = document.getElementById(id)!;
+            const h = holder.getBoundingClientRect(), s = holder.shadowRoot!.querySelector('.submenu')!.getBoundingClientRect();
+            return { side: holder.getAttribute('submenu-side'), holder: [h.left, h.right, h.bottom], sub: [s.left, s.right, s.top], width: document.documentElement.clientWidth };
+        }, id);
+    };
+    const r = await opened('r');
+    expect(r.side).toBeNull();
+    expect(r.sub[0]).toBeCloseTo(r.holder[1], 0);
+    const l = await opened('l');
+    expect(l.side).toBe('left');
+    expect(l.sub[1]).toBeCloseTo(l.holder[0], 0);
+    const b = await opened('b');
+    expect(b.side).toBe('below');
+    expect(b.sub[2]).toBeCloseTo(b.holder[2], 0);
+    expect(b.sub[0]).toBeGreaterThanOrEqual(0);
+    expect(b.sub[1]).toBeLessThanOrEqual(b.width);
+});

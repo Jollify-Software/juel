@@ -6,7 +6,8 @@ import { customElement, property } from 'lit/decorators.js';
  * submenu that opens on hover (CSS `:hover`, and `open` while a pointer is
  * over it, so a pointer the page moves itself, such as a demo's, opens it too). Focusable (role="menuitem"), and Enter or
  * Space activates it like a click. `value` is passed on in the menu's
- * `menu-select` event.
+ * `menu-select` event. A submenu opens to the item's right; where that would run off the window, to its left; where
+ * neither fits (a phone), below the item, moved along to stay inside the window (`submenu-side`).
  */
 @customElement('juel-menu-item')
 export class JuelMenuItem extends LitElement {
@@ -56,6 +57,14 @@ export class JuelMenuItem extends LitElement {
       min-width: 160px;
       z-index: 1000;
     }
+    :host([submenu-side="left"]) .submenu {
+      left: auto;
+      right: 100%;
+    }
+    :host([submenu-side="below"]) .submenu {
+      top: 100%;
+      left: var(--juel-submenu-shift, 0px);
+    }
     :host(:hover) .submenu.has-children,
     :host([open]) .submenu.has-children {
       display: block;
@@ -87,8 +96,29 @@ export class JuelMenuItem extends LitElement {
     this.open = false;
   };
 
-  updated() {
+  updated(changed: Map<string, unknown>) {
     this.setAttribute('aria-disabled', String(this.disabled));
+    if (changed.has('open') && this.open) this.placeSubmenu();
+  }
+
+  /** Right of the item if it fits in the window, else left, else below it, moved along to stay inside (4 px margins). */
+  private placeSubmenu() {
+    const sub = this.renderRoot.querySelector('.submenu') as HTMLElement | null;
+    if (!sub) return;
+    this.removeAttribute('submenu-side');
+    this.style.removeProperty('--juel-submenu-shift');
+    const width = sub.getBoundingClientRect().width;
+    if (!width) return;
+    const box = this.getBoundingClientRect();
+    const right = document.documentElement.clientWidth - 4;
+    if (box.right + width <= right) return;
+    if (box.left - width >= 4) {
+      this.setAttribute('submenu-side', 'left');
+      return;
+    }
+    this.setAttribute('submenu-side', 'below');
+    const shift = Math.max(4 - box.left, Math.min(0, right - (box.left + width)));
+    if (shift) this.style.setProperty('--juel-submenu-shift', `${shift}px`);
   }
 
   private onKeydown = (e: KeyboardEvent) => {
