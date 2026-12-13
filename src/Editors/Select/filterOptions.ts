@@ -39,3 +39,46 @@ export function chosenBySearch<T extends Record<string, any>>(data: readonly T[]
     walk(filterOptions(data, term, textField, childrenField));
     return options.find(o => String(o[textField] ?? '').trim().toLowerCase() === term) ?? options[0];
 }
+
+/**
+ * The options as a searchable list shows them, in order, a group's options in turn, with the group each is in
+ * (undefined at the top level). Only options: a group is a heading, not a choice.
+ */
+export function flatOptions<T extends Record<string, any>>(data: readonly T[], childrenField = 'children'): Array<{ item: T; group: T | undefined }> {
+    const out: Array<{ item: T; group: T | undefined }> = [];
+    const walk = (items: readonly T[], group: T | undefined) => {
+        for (const item of items ?? []) {
+            const children = item?.[childrenField];
+            if (Array.isArray(children)) walk(children, item);
+            else if (item) out.push({ item, group });
+        }
+    };
+    walk(data, undefined);
+    return out;
+}
+
+/** The option whose value is `value` (compared as JSON, as the list compares them), or undefined. */
+export function optionOfValue<T extends Record<string, any>>(data: readonly T[], value: unknown, valueField = 'value', childrenField = 'children'): T | undefined {
+    if (value === null || value === undefined) return undefined;
+    const want = JSON.stringify(value);
+    return flatOptions(data, childrenField).find(o => JSON.stringify(o.item[valueField]) === want)?.item;
+}
+
+/**
+ * Where the highlight goes in a list of `count` choices when a key is pressed: Down and Up move one, stopping at the
+ * ends (no wrap, so holding a key doesn't jump back to the top); Home and End go to the ends; PageDown and PageUp move
+ * ten. From nothing highlighted (-1), Down starts at the first and Up at the last. Undefined: not a moving key.
+ */
+export function nextActive(active: number, count: number, key: string): number | undefined {
+    if (count <= 0) return key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End' || key === 'PageDown' || key === 'PageUp' ? -1 : undefined;
+    const last = count - 1;
+    switch (key) {
+        case 'ArrowDown': return active < 0 ? 0 : Math.min(active + 1, last);
+        case 'ArrowUp': return active < 0 ? last : Math.max(active - 1, 0);
+        case 'Home': return 0;
+        case 'End': return last;
+        case 'PageDown': return active < 0 ? Math.min(9, last) : Math.min(active + 10, last);
+        case 'PageUp': return active < 0 ? 0 : Math.max(active - 10, 0);
+        default: return undefined;
+    }
+}

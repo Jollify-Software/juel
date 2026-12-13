@@ -1,13 +1,15 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { ifDefined } from 'lit/directives/if-defined.js';
-import { Subject } from 'rxjs';
-import { debounceTime } from 'rxjs/operators';
+import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
 import '../../Buttons/Button/Button';
-import { chosenBySearch, filterOptions } from './filterOptions';
+import { chosenBySearch, filterOptions, flatOptions, nextActive, optionOfValue } from './filterOptions';
 
 /** What an empty list says when its page gives no placeholder of its own. */
 const DefaultPlaceholder = 'Choose…';
+
+/** One choice in the searchable list: an option, or the placeholder (no item) standing for no value. */
+type Choice = { item: Record<string, any> | undefined; text: string; group: Record<string, any> | undefined };
 
 @customElement('juel-select')
 export class JuelSelect extends LitElement {
@@ -46,10 +48,19 @@ export class JuelSelect extends LitElement {
   // (a list that always has a value, as "Which package" does). With an empty value nothing shows as chosen.
   @property({ type: Boolean, reflect: true }) required: boolean = false;
 
+  // With `enable-search` the list is one control (P1 #9, Nadia's round 1 #9: "a search box plus a list" was two):
+  // a text field that shows the chosen option and, as she types, filters a list that drops down under it.
   @state() private searchTerm: string = '';
-  private searchSubject = new Subject<string>();
+  // Whether she has typed since the list opened: until then the field shows the chosen option and nothing is filtered.
+  @state() private typing: boolean = false;
+  @state() private open: boolean = false;
+  // The highlighted choice in the list shown (-1: none).
+  @state() private active: number = -1;
+  private stopPlacing: (() => void) | undefined;
 
   @query('select') selectElement!: HTMLSelectElement;
+  @query('input[role="combobox"]') private comboInput!: HTMLInputElement;
+  @query('.listbox') private listbox!: HTMLElement;
 
   static styles = css`
     :host {
@@ -67,18 +78,6 @@ export class JuelSelect extends LitElement {
       display: flex;
       align-items: center;
       gap: 0.5em;
-    }
-
-    input {
-      width: calc(100% - 2em);
-      padding: 0.5em;
-      margin-bottom: 0.5em;
-      font-size: 1em;
-      border: 1px solid var(--juel-border, #ccc);
-      background: var(--juel-surface, Field);
-      color: var(--juel-text, FieldText);
-      border-radius: var(--juel-radius-sm, 4px);
-      box-sizing: border-box;
     }
 
     select {
@@ -104,43 +103,247 @@ export class JuelSelect extends LitElement {
       --padding: var(--select-padding, 5px 7px);
       --font-size: inherit;
     }
-  `;
 
-  connectedCallback() {
-    super.connectedCallback();
-    // Subscribe to search input changes with debounce
-    this.searchSubject.pipe(debounceTime(300)).subscribe(term => {
-      this.searchTerm = term;
-    });
-  }
+    .combo {
+      position: relative;
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+    }
+
+    .combo input {
+      flex: 1 1 auto;
+      width: 100%;
+      min-width: 0;
+      margin: 0;
+      padding: var(--select-padding, 5px 7px);
+      padding-right: 1.8em;
+      font: inherit;
+      color: inherit;
+      background: var(--select-background, var(--juel-surface, #fff));
+      border: 1px solid var(--border-color, var(--juel-border, #bbb));
+      border-radius: var(--juel-radius-sm, 4px);
+      box-sizing: border-box;
+      text-overflow: ellipsis;
+    }
+
+    .combo input:focus {
+      outline: none;
+      border-color: var(--juel-focus, #0078d4);
+      box-shadow: 0 0 3px rgba(0, 120, 212, 0.5);
+    }
+
+    .toggle {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 1.6em;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .listbox {
+      /* In the top layer (popover), placed under the field by floating-ui. */
+      position: fixed;
+      inset: auto;
+      margin: 0;
+      box-sizing: border-box;
+      max-height: 20em;
+      overflow: auto;
+      padding: 4px 0;
+      border: 1px solid var(--border-color, var(--juel-border, #bbb));
+      border-radius: var(--juel-radius-sm, 4px);
+      background: var(--select-background, var(--juel-surface, #fff));
+      color: var(--juel-text, CanvasText);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+      font: inherit;
+    }
+
+    .group-label {
+      padding: 6px 10px 2px;
+      font-size: 0.8em;
+      font-weight: 600;
+      opacity: 0.75;
+    }
+
+    [role="option"] {
+      padding: 4px 10px;
+      min-height: 24px;
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    [role="group"] [role="option"] {
+      padding-left: 18px;
+    }
+
+    [role="option"][aria-selected="true"] {
+      font-weight: 600;
+    }
+
+    [role="option"].active {
+      background: var(--juel-focus, #0078d4);
+      color: var(--juel-on-focus, #fff);
+    }
+
+    .none {
+      padding: 4px 10px;
+      font-style: italic;
+      opacity: 0.75;
+    }
+  `;
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this.searchSubject.unsubscribe(); // Clean up the subscription
+    this.closeList();
   }
 
-  private handleInputChange(e: Event) {
-    const target = e.target as HTMLInputElement;
-    this.searchSubject.next(target.value || ''); // Push input value into the subject
+  /** The choices the searchable list shows now, in order: the placeholder (when offered) and the options that match. */
+  private choices(): Choice[] {
+    const out: Choice[] = [];
+    // While searching, "Choose…" isn't a match for what she typed.
+    if (this.showsPlaceholder() && !(this.typing && this.searchTerm.trim())) {
+      out.push({ item: undefined, text: this.placeholder ?? DefaultPlaceholder, group: undefined });
+    }
+    const data = this.typing ? filterOptions(this.data, this.searchTerm, this.textField, this.childrenField) : this.data;
+    for (const { item, group } of flatOptions(data, this.childrenField)) {
+      out.push({ item, text: String(item[this.textField] ?? ''), group });
+    }
+    return out;
   }
 
-  /**
-   * Enter in the search box chooses: the option named exactly as typed, else the first that matches (`chosenBySearch`).
-   * It doesn't submit the form round it.
-   */
-  private handleSearchKeydown(e: KeyboardEvent) {
-    if (e.key !== 'Enter' || e.isComposing) return;
-    e.preventDefault();
-    const typed = (e.target as HTMLInputElement).value || '';
-    this.searchTerm = typed; // not waiting for the debounce: what she typed is what's searched
-    const item = chosenBySearch(this.data, typed, this.textField, this.childrenField);
-    if (!item) return;
-    this.value = item[this.valueField];
+  /** Where the chosen value is in `choices`, or -1. */
+  private chosenIndex(choices: Choice[]): number {
+    const want = this.isEmpty() ? undefined : JSON.stringify(this.value);
+    return choices.findIndex(c => c.item ? JSON.stringify(c.item[this.valueField]) === want
+      : want === undefined);
+  }
+
+  /** The words the field shows when she isn't typing: the chosen option's, else the placeholder's (as a hint). */
+  private chosenText(): string {
+    const item = optionOfValue(this.data, this.isEmpty() ? null : this.value, this.valueField, this.childrenField)
+      ?? (this.isEmpty() ? optionOfValue(this.data, this.emptyOption()?.value ?? null, this.valueField, this.childrenField) : undefined);
+    if (item) return String(item[this.textField] ?? '');
+    // A value with no option of its own (a font that isn't listed) still shows what it is.
+    return this.isEmpty() ? '' : String(this.value);
+  }
+
+  private openList() {
+    if (this.open) return;
+    this.open = true;
+    this.active = this.chosenIndex(this.choices());
+  }
+
+  private closeList() {
+    this.stopPlacing?.();
+    this.stopPlacing = undefined;
+    if (this.listbox && (this.listbox as any).hidePopover && this.listbox.matches(':popover-open')) (this.listbox as any).hidePopover();
+    this.open = false;
+    this.typing = false;
+    this.searchTerm = '';
+    this.active = -1;
+  }
+
+  private choose(choice: Choice | undefined) {
+    if (!choice) return;
+    this.value = choice.item ? choice.item[this.valueField] : null;
+    this.closeList();
     this.dispatchEvent(new CustomEvent('value-changed', {
       detail: { value: this.value },
       bubbles: true,
       composed: true,
     }));
+  }
+
+  private handleComboInput(e: Event) {
+    this.searchTerm = (e.target as HTMLInputElement).value || '';
+    this.typing = true;
+    this.open = true;
+    // The first match is highlighted, so Enter chooses it.
+    this.active = this.choices().length ? 0 : -1;
+  }
+
+  /**
+   * The keys of a combobox: Down/Up (and Home, End, PageDown, PageUp while the list is open) move the highlight,
+   * opening the list; Enter chooses the highlighted option, else the one named as typed or the first match
+   * (`chosenBySearch`), and doesn't submit the form round it; Escape shuts the list without choosing (and goes no
+   * further, so the dialog round it stays open); Tab shuts it.
+   */
+  private handleComboKeydown(e: KeyboardEvent) {
+    if (e.isComposing) return;
+    const choices = this.choices();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (this.open && this.active >= 0 && this.active < choices.length) { this.choose(choices[this.active]); return; }
+      const typed = this.comboInput?.value ?? '';
+      if (this.typing && typed.trim()) {
+        const item = chosenBySearch(this.data, typed, this.textField, this.childrenField);
+        if (item) this.choose({ item, text: String(item[this.textField] ?? ''), group: undefined });
+        return;
+      }
+      if (!this.open) this.openList();
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (!this.open) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.closeList();
+      return;
+    }
+    if (e.key === 'Tab') { if (this.open) this.closeList(); return; }
+    const vertical = e.key === 'ArrowDown' || e.key === 'ArrowUp';
+    if (!this.open && !vertical) return;
+    if (e.altKey && vertical) { e.preventDefault(); if (this.open && e.key === 'ArrowUp') this.closeList(); else this.openList(); return; }
+    const next = nextActive(this.active, choices.length, e.key);
+    if (next === undefined) return;
+    e.preventDefault();
+    if (!this.open) this.openList();
+    this.active = this.open && this.active === -1 && e.key === 'ArrowDown' ? this.chosenIndex(choices) >= 0 ? this.chosenIndex(choices) : 0 : next;
+  }
+
+  private handleToggle() {
+    if (this.open) this.closeList();
+    else { this.openList(); this.comboInput?.focus(); }
+  }
+
+  private handleComboBlur() {
+    if (this.open) this.closeList();
+    else if (this.typing) { this.typing = false; this.searchTerm = ''; }
+  }
+
+  /** Shows the list in the top layer (above dialogs and anything clipping) and keeps it under the field. */
+  private placeList() {
+    const list = this.listbox;
+    const anchor = this.renderRoot.querySelector('.combo') as HTMLElement | null;
+    if (!list || !anchor) return;
+    if ((list as any).showPopover && !list.matches(':popover-open')) {
+      try { (list as any).showPopover(); } catch { /* not connected */ }
+    }
+    if (this.stopPlacing) return;
+    this.stopPlacing = autoUpdate(anchor, list, () => {
+      computePosition(anchor, list, {
+        placement: 'bottom-start',
+        strategy: 'fixed',
+        middleware: [offset(2), flip(), shift({ padding: 4 }), size({
+          padding: 4,
+          apply({ availableHeight, rects }) {
+            Object.assign(list.style, {
+              minWidth: `${rects.reference.width}px`,
+              maxHeight: `${Math.max(120, Math.min(availableHeight, 320))}px`,
+            });
+          },
+        })],
+      }).then(({ x, y }) => Object.assign(list.style, { left: `${x}px`, top: `${y}px` }));
+    });
   }
 
   private handleChange() {
@@ -159,6 +362,14 @@ export class JuelSelect extends LitElement {
   // template it would be applied before the options exist, and an option's
   // `selected` attribute stops counting once the user has picked one.
   protected updated() {
+    if (this.enableSearch) {
+      if (this.open) {
+        this.placeList();
+        const el = this.renderRoot.querySelector('[role="option"].active') as HTMLElement | null;
+        el?.scrollIntoView?.({ block: 'nearest' });
+      }
+      return;
+    }
     if (!this.selectElement) return;
     const empty = this.value === null || this.value === undefined || this.value === '';
     const own = this.emptyOption();
@@ -196,13 +407,14 @@ export class JuelSelect extends LitElement {
   }
 
   override focus(options?: FocusOptions) {
-    (this.selectElement ?? this).focus(options);
+    (this.comboInput ?? this.selectElement ?? this).focus(options);
   }
 
   private handleClear() {
     this.value = null;
+    if (this.enableSearch) this.closeList();
     const own = this.emptyOption();
-    this.selectElement.value = own ? JSON.stringify(own.value) : '';
+    if (this.selectElement) this.selectElement.value = own ? JSON.stringify(own.value) : '';
     this.dispatchEvent(new CustomEvent('value-changed', {
       detail: { value: this.value },
       bubbles: true,
@@ -229,23 +441,72 @@ export class JuelSelect extends LitElement {
     });
   }
 
+  /** The searchable list (`enable-search`): one combobox field, and its list in a popover. */
+  private renderCombo() {
+    const choices = this.choices();
+    const chosen = this.chosenIndex(choices);
+    const chosenItem = optionOfValue(this.data, this.isEmpty() ? null : this.value, this.valueField, this.childrenField);
+    const fieldStyle = !this.typing && this.styleField && chosenItem ? chosenItem[this.styleField] : undefined;
+    const optionId = (i: number) => `option-${i}`;
+    const option = (c: Choice, i: number) => html`<div role="option" id=${optionId(i)}
+        class=${i === this.active ? 'active' : ''}
+        aria-selected=${i === chosen ? 'true' : 'false'}
+        style=${ifDefined(this.styleField && c.item ? c.item[this.styleField] : undefined)}
+        @mousedown=${(e: Event) => e.preventDefault()}
+        @mousemove=${() => { if (this.active !== i) this.active = i; }}
+        @click=${() => this.choose(c)}>${c.text}</div>`;
+    // Grouped as the data is: a run of options from the same group sits under its heading.
+    const runs: Array<{ group: Record<string, any> | undefined; items: Array<[Choice, number]> }> = [];
+    choices.forEach((c, i) => {
+      const last = runs[runs.length - 1];
+      if (last && last.group === c.group) last.items.push([c, i]);
+      else runs.push({ group: c.group, items: [[c, i]] });
+    });
+    const hasOptions = choices.some(c => c.item);
+    return html`
+      ${this.label && !this.hideLabel ? html`<label for="combo">${this.label}</label>` : ''}
+      <div class="row" part="row">
+        <div class="combo" part="combo">
+          <input id="combo" type="text" part="select input" role="combobox" autocomplete="off" spellcheck="false"
+            aria-expanded=${this.open ? 'true' : 'false'} aria-controls="listbox" aria-autocomplete="list"
+            aria-activedescendant=${ifDefined(this.open && this.active >= 0 ? optionId(this.active) : undefined)}
+            aria-label=${ifDefined(this.label && this.hideLabel ? this.label : undefined)}
+            placeholder=${this.isEmpty() ? (this.placeholder ?? DefaultPlaceholder) : ''}
+            title="Type to search, then Enter to choose"
+            ?required=${this.required}
+            style=${ifDefined(fieldStyle)}
+            .value=${this.typing ? this.searchTerm : this.chosenText()}
+            @input=${this.handleComboInput}
+            @keydown=${this.handleComboKeydown}
+            @click=${() => this.openList()}
+            @blur=${this.handleComboBlur} />
+          <button class="toggle" part="toggle" type="button" tabindex="-1" aria-hidden="true"
+            @mousedown=${(e: Event) => e.preventDefault()} @click=${this.handleToggle}>▾</button>
+        </div>
+        ${this.clearable ? html`<juel-button type="light" class="clear-button" part="clear" label="Clear" @click="${this.handleClear}"></juel-button>` : ''}
+      </div>
+      <div id="listbox" class="listbox" part="listbox" role="listbox" popover="manual" ?hidden=${!this.open}
+        aria-label=${ifDefined(this.label || undefined)}>
+        ${this.open ? html`
+          ${runs.map((r, ri) => r.group
+            ? html`<div role="group" aria-labelledby=${`group-${ri}`}>
+                <div class="group-label" id=${`group-${ri}`} role="presentation">${r.group[this.textField]}</div>
+                ${r.items.map(([c, i]) => option(c, i))}
+              </div>`
+            : r.items.map(([c, i]) => option(c, i)))}
+          ${hasOptions ? '' : html`<div class="none">No matches found</div>`}
+        ` : ''}
+      </div>
+    `;
+  }
+
   render() {
-    // Filtered as it's drawn, so new data is never hidden behind an old search; only the options' text is searched.
-    const data = this.enableSearch ? filterOptions(this.data, this.searchTerm, this.textField, this.childrenField) : this.data;
+    if (this.enableSearch) return this.renderCombo();
+    const data = this.data;
 
     return html`
       ${this.label && !this.hideLabel
         ? html`<label for="select-element">${this.label}</label>`
-        : ''}
-      ${this.enableSearch
-        ? html`<input
-            type="text"
-            placeholder="Search..."
-            aria-label=${`Search ${this.label ?? ''}`.trim()}
-            title="Type a name, then Enter to choose it"
-            @input="${this.handleInputChange}"
-            @keydown="${this.handleSearchKeydown}"
-          />`
         : ''}
       <div class="row" part="row">
         <select

@@ -17,7 +17,8 @@
             <code>&lt;juel-select&gt;</code> is driven entirely by its <code>data</code> property
             &mdash; an array of <code>{ text, value }</code> objects, or nested objects using a
             <code>children</code> array for <code>&lt;optgroup&gt;</code>s. Set
-            <code>enable-search</code> to add a filter box above the dropdown.
+            <code>enable-search</code> to make it one searchable field: type to filter the list
+            under it, then the arrow keys and Enter (or a click) to choose.
         </p>
     </header>
 
@@ -36,7 +37,32 @@
         </div>
     </section>
 
+    <section class="example-section">
+        <h2>Searchable, grouped, each option drawn in itself</h2>
+        <div class="example-demo">
+            <juel-select id="font-select" label="Font" enable-search style-field="style" placeholder="The theme's font"></juel-select>
+        </div>
+        <p>Selected: <span id="font-selected">(none)</span></p>
+    </section>
+
     <script>
+        const fontSelect = document.getElementById('font-select');
+        fontSelect.data = [
+            { text: 'Plain', children: [
+                { text: 'Arial', value: 'Arial, sans-serif', style: 'font-family: Arial, sans-serif' },
+                { text: 'Verdana', value: 'Verdana, sans-serif', style: 'font-family: Verdana, sans-serif' },
+            ] },
+            { text: 'With serifs', children: [
+                { text: 'Georgia', value: 'Georgia, serif', style: 'font-family: Georgia, serif' },
+                { text: 'Times New Roman', value: '"Times New Roman", serif', style: 'font-family: "Times New Roman", serif' },
+            ] },
+            { text: 'Monospace', value: 'monospace', style: 'font-family: monospace' },
+        ];
+        fontSelect.addEventListener('value-changed', (e) => {
+            document.getElementById('font-selected').textContent = e.detail.value ?? '(none)';
+        });
+        customElements.whenDefined('juel-select').then(() => { window.exampleReady = true; });
+
         const drinkSelect = document.getElementById('drink-select');
         drinkSelect.data = [
             { text: 'Hot Beverages', children: [
