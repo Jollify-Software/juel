@@ -38,6 +38,10 @@ export class JuelMenuItem extends LitElement {
     :host(:focus-visible) .item {
       background: var(--menu-item-hover-background, var(--juel-hover, #eef3ff));
     }
+    /* On a touch screen each item is a 44 px target (WCAG 2.5.5); a mouse keeps the compact rows. */
+    @media (pointer: coarse) {
+      .item { box-sizing: border-box; min-height: 44px; }
+    }
     :host(:focus-visible) .item {
       outline: 2px solid var(--juel-focus, var(--primary, #0d6efd));
       outline-offset: -2px;
