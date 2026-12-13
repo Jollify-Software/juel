@@ -80,7 +80,7 @@
     "pdfjs-dist": "6.5.438",
     "qrcode-generator": "^2.0.4",
     "rxjs": "^7.8.2",
-    "temml": "0.14.0",
+    "temml": "0.14.1",
     "tippy.js": "^6.3.7",
     "vanilla-tilt": "^1.8.1"
   },
@@ -93,7 +93,7 @@
     "@playwright/test": "^1.65.2",
     "@svgdotjs/svg.js": "^3.2.8",
     "@types/bingmaps": "7.0.25",
-    "@types/google.maps": "^3.67.0",
+    "@types/google.maps": "^3.67.1",
     "@types/hammerjs": "^2.0.46",
     "@types/jest": "^30.0.0",
     "@types/jquery": "^4.0.1",
@@ -104,7 +104,7 @@
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
     "less": "^4.2.0",
-    "lucide-static": "^1.85.0",
+    "lucide-static": "^1.89.0",
     "madge": "^8.0.0",
     "parcel": "^2.16.4",
     "postcss": "^8.5.34",
@@ -112,7 +112,7 @@
     "serve": "^14.2.8",
     "ts-jest": "^29.4.15",
     "typescript": "^5.6.3",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.75.0"
   },
   "overrides": {
     "brace-expansion@^1": "1.1.21",
