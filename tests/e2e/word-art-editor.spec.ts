@@ -58,6 +58,35 @@ test('word art editor: "Summer Fair" on an arch with an outline and a shadow, by
     expect(shown).toBe('Summer Fair');
 });
 
+test('word art editor: the other finishes go on and off from the keyboard, and the picture keeps each', async ({ page }) => {
+    await page.goto(page_);
+    await page.waitForFunction(() => (window as any).exampleReady);
+    const editor = page.locator('#editor');
+    await expect(editor.locator('.preview svg')).toHaveCount(1);
+    await expect(editor.getByLabel('Second outline')).toHaveCount(0); // only with an outline
+    await editor.getByLabel('Outline', { exact: true }).focus();
+    await page.keyboard.press('Space');
+    for (const name of ['Second outline', 'Blend into a second colour', 'Stripes', 'Glow', '3D edge']) {
+        await editor.getByLabel(name, { exact: true }).focus();
+        await page.keyboard.press('Space');
+        await expect(editor.getByLabel(`${name}: colour`)).toBeVisible();
+    }
+    const made = await page.evaluate(() => {
+        const e = document.getElementById('editor') as any;
+        return { recipe: e.recipe, read: (window as any).juel.wordArt.readWordArt(e.svg) };
+    });
+    expect(made.recipe.secondOutline).toBeTruthy();
+    expect(made.recipe.gradient).toEqual({ to: '#ffffff', angle: 90 });
+    expect(made.recipe.stripes).toBeTruthy();
+    expect(made.recipe.glow).toBeTruthy();
+    expect(made.recipe.edge).toBeTruthy();
+    expect(made.read).toEqual(made.recipe);
+    // Off again: the recipe forgets it.
+    await editor.getByLabel('Glow', { exact: true }).focus();
+    await page.keyboard.press('Space');
+    expect(await page.evaluate(() => (document.getElementById('editor') as any).recipe.glow)).toBeUndefined();
+});
+
 test('word art editor: a font with no outlines says so; opening a saved one shows its choices', async ({ page }) => {
     await page.goto(page_);
     await page.waitForFunction(() => (window as any).exampleReady);

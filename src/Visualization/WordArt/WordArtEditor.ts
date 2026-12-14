@@ -7,8 +7,9 @@
 // the `wordArt` module expects), as the Style panel's font lists do. Each change sends `word-art-change` with the
 // recipe and the picture (`renderWordArt`'s SVG, which carries the recipe, so Edit can reopen it with `readWordArt`).
 //
-// Part 1 (night 47): words, font, shape and how much, colour, outline, shadow. Later parts: the other finishes
-// (gradient, stripes, picture, glow, 3D edge), ready-made styles and the brand's colours (§3 points 4–6).
+// Part 1 (night 47): words, font, shape and how much, colour, outline, shadow. Part 2: the other finishes a second
+// outline, a blend into a second colour, stripes, a glow and a 3D edge, each on or off with its colour. Later: the
+// picture fill (it needs the host's picture chooser), ready-made styles and the brand's colours (§3 points 4–6).
 import { css, html, LitElement, nothing, PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
@@ -135,6 +136,17 @@ export class JuelWordArtEditor extends LitElement {
         this.updateComplete.then(() => this.renderRoot.querySelector<HTMLButtonElement>(`.shapes button[data-shape="${WordArtShapes[next]}"]`)?.focus());
     }
 
+    /** A finish that is on or off, with its colour beside it when on (its other sizes keep their first values). */
+    private finish<T extends { colour: string }>(id: string, label: string, value: T | undefined, first: T, put: (v: T | undefined) => void) {
+        return html`<div class="row">
+            <input id=${id} type="checkbox" .checked=${!!value}
+                @change=${(e: Event) => put((e.target as HTMLInputElement).checked ? { ...first } : undefined)}>
+            <label for=${id}>${label}</label>
+            ${value ? html`<input id=${`${id}-colour`} type="color" aria-label=${`${label}: colour`} .value=${toHex(value.colour)}
+                @input=${(e: Event) => put({ ...value, colour: (e.target as HTMLInputElement).value })}>` : nothing}
+        </div>`;
+    }
+
     render() {
         const r = this.recipe;
         const shadowKind = r.shadow?.kind ?? '';
@@ -193,6 +205,13 @@ export class JuelWordArtEditor extends LitElement {
                             @input=${(e: Event) => this.set({ shadow: { ...r.shadow!, colour: (e.target as HTMLInputElement).value } })}>` : nothing}
                     </div>
                 </div>
+                ${r.outline ? this.finish('second-outline', 'Second outline', r.secondOutline, { colour: '#000000', width: OutlineWidth },
+                    v => this.set({ secondOutline: v })) : nothing}
+                ${this.finish('gradient', 'Blend into a second colour', r.gradient ? { colour: r.gradient.to, angle: r.gradient.angle } : undefined,
+                    { colour: '#ffffff', angle: 90 }, v => this.set({ gradient: v ? { to: v.colour, angle: v.angle } : undefined }))}
+                ${this.finish('stripes', 'Stripes', r.stripes, { colour: '#ffffff', width: 0.05, angle: 0 }, v => this.set({ stripes: v }))}
+                ${this.finish('glow', 'Glow', r.glow, { colour: '#ffd54f', size: 0.05 }, v => this.set({ glow: v }))}
+                ${this.finish('edge', '3D edge', r.edge, { colour: '#555555', depth: 0.08, angle: 45 }, v => this.set({ edge: v }))}
             </div>
             <div class="preview" aria-live="polite">
                 ${this.fontState === 'ready' ? unsafeSVG(this.svg)
