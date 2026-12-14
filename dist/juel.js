@@ -593,6 +593,13 @@ ${id} body {
     th.edit-heading:hover button.remove, th.edit-heading:focus-within button.remove,
     tr:hover button.remove-row, tr:focus-within button.remove-row { visibility: visible; }
     th.edit-heading button.remove-column { margin-right: 4px; }
+    /* On a touch screen (a coarse pointer) the add and remove buttons and each cell are 44 px targets (WCAG 2.5.5, as
+       juel-menu-item's rows); a mouse keeps the compact table. With no hover there, a row's remove button shows while
+       one of its cells has focus (the :focus-within rule above). */
+    @media (pointer: coarse) {
+      button.add, button.remove { min-width: 44px; min-height: 44px; }
+      input.cell-input { min-height: 44px; }
+    }
     td.empty {
       text-align: center;
       color: var(--secondary, #6c757d);
