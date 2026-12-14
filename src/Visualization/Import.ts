@@ -26,3 +26,5 @@ g.juel.diagram = { parseDiagram, diagramText, starterDiagram, layoutDiagram };
 // picture as a library asset; Edit reads the recipe back.
 import { bendContours, layoutWords, pathContours, readWordArt, renderWordArt, simplifyContour, WordArtShapes } from './WordArt/wordArt';
 g.juel.wordArt = { renderWordArt, readWordArt, WordArtShapes, layoutWords, bendContours, pathContours, simplifyContour };
+// Its editor, `<juel-word-art-editor>` (WA2): the Word art dialog's body.
+import './WordArt/WordArtEditor';

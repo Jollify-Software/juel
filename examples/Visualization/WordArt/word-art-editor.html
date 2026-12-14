@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <title>Word art editor — Juel Examples</title>
+    <script src="../../../dist/juel.js"></script>
+    <link rel="stylesheet" href="../../_Shared/examples.css" />
+</head>
+
+<body>
+    <h1>juel-word-art-editor</h1>
+    <p>The Word art dialog's body: words, a font, a shape and how much of it, a colour, an outline and a shadow, with the
+        picture beside them. The host gives the fonts' outlines (the Jollify app uses HarfBuzz); this page uses a made-up
+        font whose letters are plain boxes, so it needs no font file.</p>
+    <juel-word-art-editor id="editor"></juel-word-art-editor>
+    <p id="log"></p>
+    <script>
+        // A made-up font: every letter a box (an O round), 600 wide, 1000 to the em, as the module's tests use.
+        const box = 'M0,0L500,0L500,700L0,700Z';
+        const round = 'M250,0Q500,0 500,350Q500,700 250,700C100,700 0,550 0,350Q0,0 250,0Z';
+        const boxFont = {
+            unitsPerEm: 1000, ascender: 800, descender: -200,
+            shape: text => [...text].map(ch => ({ path: ch === ' ' ? '' : /[oO]/.test(ch) ? round : box, advance: 600 })),
+        };
+        const log = document.getElementById('log');
+        customElements.whenDefined('juel-word-art-editor').then(() => {
+            const editor = document.getElementById('editor');
+            editor.fonts = ['Boxes', 'No outlines'];
+            editor.fontFor = family => family === 'Boxes' ? boxFont : null;
+            editor.addEventListener('word-art-change', e => {
+                const r = e.detail.recipe;
+                log.textContent = `${r.lines.join(' / ')}: ${r.shape} ${r.amount}` +
+                    (r.outline ? ', outline' : '') + (r.shadow ? `, ${r.shadow.kind} shadow` : '');
+            });
+            window.exampleReady = true;
+        });
+    </script>
+</body>
+
+</html>
