@@ -41,7 +41,7 @@ test('word art editor: "Summer Fair" on an arch with an outline and a shadow, by
     await page.keyboard.press('Tab');
     await expect(editor.getByLabel('Shadow', { exact: true })).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(page.locator('#log')).toHaveText('Summer Fair: arch-up 0.6, outline, hard shadow');
+    await expect(page.locator('#log')).toHaveText('Summer Fair: arch-up 0.6, outline, hard shadow, #1f5f8b');
 
     const made = await page.evaluate(() => {
         const e = document.getElementById('editor') as any;
@@ -167,4 +167,43 @@ test('word art editor: the host\'s grouped font list chooses a font by typing (W
     await page.keyboard.press('Enter');
     await expect(editor.locator('.preview svg')).toHaveCount(1);
     await expect.poll(() => page.evaluate(() => (document.getElementById('editor') as any).recipe.font)).toBe('Boxes');
+});
+
+// WA5: the ready-made styles and a brand's colours (§3 points 5–6). A style is chosen by keys (one stop, arrows move
+// the choice), gives its whole look and keeps the words; changing anything after shows no style as chosen; the brand's
+// button sets the fill and the outline.
+test('word art editor: a ready-made style by keys keeps the words; a brand\'s colours', async ({ page }) => {
+    await page.goto(`${page_}?styles`);
+    await page.waitForFunction(() => (window as any).exampleReady);
+    const editor = page.locator('#editor');
+    await expect(editor.locator('.styles button .thumb svg')).toHaveCount(3);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('Summer Fair');
+    // The styles' heading (it folds away), then the group: one stop, on the first while none is chosen.
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(editor.getByRole('radio', { name: 'Fairground' })).toBeFocused();
+    await expect(editor.locator('.styles button[tabindex="0"]')).toHaveCount(1);
+    await page.keyboard.press('ArrowRight');
+    await expect(editor.getByRole('radio', { name: 'Neon sign' })).toBeFocused();
+    await expect(editor.getByRole('radio', { name: 'Neon sign' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('#log')).toHaveText('Summer Fair: straight 0.5, glow, #fff0fb');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('#log')).toHaveText('Summer Fair: wave 0.3, blend, #7f4f24');
+    const saloon = await page.evaluate(() => (document.getElementById('editor') as any).recipe);
+    expect(saloon).toEqual({ lines: ['Summer Fair'], font: 'Boxes', shape: 'wave', amount: 0.3, fill: '#7f4f24', gradient: { to: '#e6b566', angle: 90 } });
+    // The picture shows it.
+    await expect(editor.locator('.preview svg title')).toHaveText('Summer Fair');
+    // The brand's colours: fill and outline (on now), the blend's far colour too; no style is chosen after.
+    await editor.getByRole('button', { name: 'Colours from Hope' }).click();
+    await expect(page.locator('#log')).toHaveText('Summer Fair: wave 0.3, outline, blend, #2a9d8f');
+    const branded = await page.evaluate(() => (document.getElementById('editor') as any).recipe);
+    expect(branded.outline.colour).toBe('#f4a261');
+    expect(branded.gradient.to).toBe('#f4a261');
+    await expect(editor.locator('.styles button[aria-checked="true"]')).toHaveCount(0);
+    // Choosing a style again gives its look whole (the brand's outline goes).
+    await editor.getByRole('radio', { name: 'Fairground' }).click();
+    await expect(page.locator('#log')).toHaveText('Summer Fair: arch-up 0.5, outline, block shadow, #e63946');
+    await expect(editor.getByRole('radio', { name: 'Fairground' })).toHaveAttribute('aria-checked', 'true');
 });

@@ -33,10 +33,20 @@
                 { text: 'Script', children: [{ text: 'No outlines', value: 'No outlines', style: 'font-family: cursive' }] },
             ];
             editor.fontFor = family => family === 'Boxes' ? boxFont : null;
+            // `?styles`: ready-made styles and a brand's colours, as the Jollify app gives them (WA5).
+            if (location.search.includes('styles')) {
+                editor.styles = [
+                    { name: 'Fairground', group: 'Circus', look: { font: 'Boxes', shape: 'arch-up', amount: 0.5, fill: '#e63946', outline: { colour: '#ffffff', width: 0.03 }, shadow: { kind: 'block', colour: '#1d3557', x: 0.06, y: 0.06 } } },
+                    { name: 'Neon sign', group: 'Art deco', look: { font: 'Boxes', shape: 'straight', amount: 0.5, fill: '#fff0fb', glow: { colour: '#ff2bd6', size: 0.08 } } },
+                    { name: 'Saloon', group: 'Wild West', look: { font: 'Boxes', shape: 'wave', amount: 0.3, fill: '#7f4f24', gradient: { to: '#e6b566', angle: 90 } } },
+                ];
+                editor.brands = [{ name: 'Hope', main: '#2a9d8f', second: '#f4a261' }];
+            }
             editor.addEventListener('word-art-change', e => {
                 const r = e.detail.recipe;
                 log.textContent = `${r.lines.join(' / ')}: ${r.shape} ${r.amount}` +
-                    (r.outline ? ', outline' : '') + (r.shadow ? `, ${r.shadow.kind} shadow` : '');
+                    (r.outline ? ', outline' : '') + (r.shadow ? `, ${r.shadow.kind} shadow` : '') +
+                    (r.glow ? ', glow' : '') + (r.gradient ? ', blend' : '') + `, ${r.fill}`;
             });
             // The host's picture chooser: this page answers with a made-up picture (stripes of two colours), as a
             // data: address. `?nopicture` leaves the request unanswered (the browser test's control).
