@@ -196,6 +196,9 @@ test.describe('editable table: moving rows', () => {
 
     test('dragging a row by its grip moves it', async ({ page }) => {
         const grip = page.locator('#people').locator('button.move-row').nth(2);
+        // mouse.move doesn't scroll: bring the whole table into view first (CI's fonts put it lower than a desk's).
+        await page.setViewportSize({ width: 900, height: 1400 });
+        await page.locator('#people').evaluate(el => el.scrollIntoView({ block: 'start' }));
         await expect(grip).toHaveAttribute('aria-label', /^Drag to move this row/);
         const from = (await grip.boundingBox())!;
         const target = (await person(page, 1, 0).boundingBox())!;
