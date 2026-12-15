@@ -7,6 +7,9 @@
 // waiting up to its `wait` ms. Arrow keys move, Escape skips the rest, and
 // focus stays in the card. Light/dark come from Juel's look tokens; with
 // reduced motion there is no pulse and no sliding.
+//
+// A step with `act` gets a "Show me" button: the guide hides, the act runs
+// (a juel.demo, say), and the same step comes back when it has finished.
 import { computePosition, flip, offset, shift, Placement } from '@floating-ui/dom';
 import { Options } from "./Options";
 import { GuidePlacement, GuideStep, GuideStepInput, markSeen, toGuideStep } from "./GuideStep";
@@ -90,6 +93,7 @@ export class VisualGuide {
     private steps: GuideStep[];
     private currentStepIndex: number = -1;
     private showing = 0;
+    private acting = false;
     private overlay: HTMLElement | null = null;
     private highlight: HTMLElement | null = null;
     private tooltip: HTMLElement | null = null;
@@ -265,6 +269,9 @@ export class VisualGuide {
       if (!isFirst) {
         buttonRow.appendChild(this.createButton("Back", "secondary", "outline", "guide-back", () => this.prevStep()));
       }
+      if (step.act) {
+        buttonRow.appendChild(this.createButton(step.actLabel ?? "Show me", "secondary", null, "guide-act", () => this.actStep()));
+      }
       buttonRow.appendChild(this.createButton(isLast ? "Done" : "Next", "primary", null, isLast ? "guide-done" : "guide-next", () => this.nextStep()));
       if (!isLast) {
         buttonRow.appendChild(this.createButton("Skip", "secondary", "outline", "guide-skip", () => this.end(false)));
@@ -319,6 +326,33 @@ export class VisualGuide {
       }
       button.addEventListener("button-clicked", onClick);
       return button;
+    }
+
+    /**
+     * Acts the step out: the guide hides (and lets go of the keys and focus),
+     * runs the step's `act`, waits for it, then shows the same step again. If
+     * the guide was ended meanwhile, it stays ended.
+     */
+    private async actStep(): Promise<void> {
+      const index = this.currentStepIndex;
+      const step = this.steps[index];
+      const overlay = this.overlay;
+      if (!step?.act || !overlay || this.acting) return;
+      this.acting = true;
+      this.showing++; // a step still on its way in is superseded
+      overlay.style.display = "none";
+      this.unbindKeyboardEvents();
+      try {
+        await step.act();
+      } catch (e) {
+        console.warn(`juel.guide: step ${index + 1}'s act failed.`, e);
+      } finally {
+        this.acting = false;
+      }
+      if (this.overlay !== overlay) return; // ended while acting
+      overlay.style.display = "";
+      this.bindKeyboardEvents();
+      this.showStep(index, 1);
     }
 
     private nextStep(): void {

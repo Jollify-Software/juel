@@ -16,6 +16,14 @@ export interface GuideStep {
     placement: GuidePlacement;
     /** How long (ms) to wait for a missing target before skipping the step; 0 skips at once. */
     wait: number;
+    /**
+     * Optional: acts the step out. The card then has a "Show me" button (or
+     * `actLabel`); pressing it hides the guide, runs `act`, waits for its
+     * promise, and shows the step again.
+     */
+    act?: () => unknown;
+    /** The act button's words (default "Show me"). */
+    actLabel?: string;
 }
 
 /** A step as a caller may give it: the new fields, or today's `{ selector, title, description }`. */
@@ -32,13 +40,19 @@ const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c =>
  */
 export function toGuideStep(input: GuideStepInput): GuideStep {
     const placement = Placements.includes(input.placement as GuidePlacement) ? input.placement as GuidePlacement : "auto";
-    return {
+    const step: GuideStep = {
         target: input.target ?? input.selector ?? "",
         title: input.title ?? "",
         html: input.html ?? (input.description ? escapeHtml(input.description) : ""),
         placement,
         wait: Math.max(0, Number(input.wait) || 0),
     };
+    // Only a function acts; the label goes with it.
+    if (typeof input.act === "function") {
+        step.act = input.act;
+        step.actLabel = input.actLabel?.trim() || "Show me";
+    }
+    return step;
 }
 
 const SeenPrefix = "juel-guide-seen:";
