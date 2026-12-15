@@ -25,8 +25,8 @@ describe('juel-table on a touch screen', () => {
         expect(block!).toMatch(/button\.add,\s*button\.remove\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px/);
     });
 
-    test('each cell is a 44 px target', () => {
-        expect(coarseBlock(source)!).toMatch(/input\.cell-input\s*\{[^}]*min-height:\s*44px/);
+    test('each cell (a line or a wrapping box) is a 44 px target', () => {
+        expect(coarseBlock(source)!).toMatch(/(^|\s)\.cell-input\s*\{[^}]*min-height:\s*44px/);
     });
 
     test('the touch sizes come after the compact ones, so they win', () => {

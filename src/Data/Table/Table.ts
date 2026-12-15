@@ -37,6 +37,10 @@ export enum SelectionMode {
  * into a cell spreads it right and down, growing the grid. Each heading has a slot `column-<i>` and
  * each body row's first cell a slot `row-<i>` (both from 0) for the page's own controls, such as a
  * colour per series. Sorting and selection are off while editable.
+ *
+ * `wrap` (with `editable`): each cell wraps its text and grows to fit it, for longer words such as a
+ * sentence about someone in a list. Enter still moves (or adds a row) and Shift+Enter starts a new line in
+ * the cell; up and down leave the cell only from the start or end of its text.
  */
 /** A Lucide glyph on one of the editable table's add and remove buttons. */
 const toolIcon = (glyph: string) => html`<span class="tool-icon" aria-hidden="true" style=${`--icon: url("${lucideIcon(glyph)}")`}></span>`;
@@ -52,6 +56,8 @@ export class JuelTable extends LitElement {
   @property({ type: String, attribute: 'empty-text' }) emptyText = 'No rows';
   /** Make the table a grid of text to type into (see the class notes); its content is then `value`. */
   @property({ type: Boolean, reflect: true }) editable = false;
+  /** Editable cells that wrap their text and grow to fit it (see the class notes). */
+  @property({ type: Boolean, reflect: true }) wrap = false;
   /** The editable grid: rows of cells, the first row the column headings. Normalised on each edit (rectangular, at least one column and one body row). */
   @property({ attribute: false }) value: string[][] = [];
   /** The editable table's own words, for another language: the add and remove buttons and the cells' accessible names. */
@@ -237,7 +243,7 @@ export class JuelTable extends LitElement {
     const target = this.pendingFocus;
     if (!target || !this.editable) return;
     this.pendingFocus = null;
-    const input = this.renderRoot.querySelector<HTMLInputElement>(`input[data-row="${target.row}"][data-column="${target.column}"]`);
+    const input = this.renderRoot.querySelector<HTMLInputElement | HTMLTextAreaElement>(`.cell-input[data-row="${target.row}"][data-column="${target.column}"]`);
     if (!input) return;
     input.focus();
     const end = input.value.length;
@@ -259,7 +265,9 @@ export class JuelTable extends LitElement {
   private onCellKeydown(row: number, column: number, event: KeyboardEvent) {
     const grid = this.grid;
     const last = { row: grid.length - 1, column: grid[0].length - 1 };
-    const input = event.target as HTMLInputElement;
+    const input = event.target as HTMLInputElement | HTMLTextAreaElement;
+    const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
+    const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
     const move = (r: number, c: number) => { event.preventDefault(); this.focusCell(r, c); };
     switch (event.key) {
       case 'Tab':
@@ -273,16 +281,17 @@ export class JuelTable extends LitElement {
         else { event.preventDefault(); this.commitGrid(addRow(grid), { row: row + 1, column: 0 }); }
         return;
       case 'Enter':
+        if (this.wrap && event.shiftKey) return; // a new line in the cell
         if (row < last.row) move(row + 1, column);
         else { event.preventDefault(); this.commitGrid(addRow(grid), { row: row + 1, column }); }
         return;
-      case 'ArrowDown': if (row < last.row) move(row + 1, column); return;
-      case 'ArrowUp': if (row > 0) move(row - 1, column); return;
+      case 'ArrowDown': if (row < last.row && (!this.wrap || atEnd)) move(row + 1, column); return;
+      case 'ArrowUp': if (row > 0 && (!this.wrap || atStart)) move(row - 1, column); return;
       case 'ArrowLeft':
-        if (column > 0 && input.selectionStart === 0 && input.selectionEnd === 0) move(row, column - 1);
+        if (column > 0 && atStart) move(row, column - 1);
         return;
       case 'ArrowRight':
-        if (column < last.column && input.selectionStart === input.value.length && input.selectionEnd === input.value.length) move(row, column + 1);
+        if (column < last.column && atEnd) move(row, column + 1);
         return;
     }
   }
@@ -291,11 +300,17 @@ export class JuelTable extends LitElement {
     const grid = this.grid;
     const width = grid[0].length;
     const l = this.labels;
-    const input = (row: number, column: number, label: string) => html`<input type="text" class="cell-input" data-row=${row} data-column=${column}
-      aria-label=${label} .value=${live(grid[row][column])}
-      @input=${(e: Event) => this.onCellInput(row, column, e)}
-      @keydown=${(e: KeyboardEvent) => this.onCellKeydown(row, column, e)}
-      @paste=${(e: ClipboardEvent) => this.onCellPaste(row, column, e)}>`;
+    const input = (row: number, column: number, label: string) => this.wrap
+      ? html`<textarea rows="1" class="cell-input" data-row=${row} data-column=${column}
+          aria-label=${label} .value=${live(grid[row][column])}
+          @input=${(e: Event) => this.onCellInput(row, column, e)}
+          @keydown=${(e: KeyboardEvent) => this.onCellKeydown(row, column, e)}
+          @paste=${(e: ClipboardEvent) => this.onCellPaste(row, column, e)}></textarea>`
+      : html`<input type="text" class="cell-input" data-row=${row} data-column=${column}
+          aria-label=${label} .value=${live(grid[row][column])}
+          @input=${(e: Event) => this.onCellInput(row, column, e)}
+          @keydown=${(e: KeyboardEvent) => this.onCellKeydown(row, column, e)}
+          @paste=${(e: ClipboardEvent) => this.onCellPaste(row, column, e)}>`;
     return html`
       <table class="editable">
         <thead>
@@ -427,8 +442,14 @@ export class JuelTable extends LitElement {
       flex: 1; min-width: 4em; box-sizing: border-box; width: 100%;
       border: 0; margin: 0; padding: 6px 8px; font: inherit; color: inherit; background: transparent;
     }
-    th input.cell-input { font-weight: 600; }
-    input.cell-input:focus { outline: 2px solid var(--juel-accent, var(--primary, #007bff)); outline-offset: -2px; }
+    th input.cell-input, th textarea.cell-input { font-weight: 600; }
+    /* wrap: a cell grows to its text (field-sizing), never a scroll bar or a drag handle. */
+    textarea.cell-input {
+      flex: 1; min-width: 6em; box-sizing: border-box; width: 100%; display: block; resize: none; overflow: hidden;
+      field-sizing: content; min-height: 2.2em; border: 0; margin: 0; padding: 6px 8px; font: inherit; color: inherit;
+      background: transparent; white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+    .cell-input:focus { outline: 2px solid var(--juel-accent, var(--primary, #007bff)); outline-offset: -2px; }
     td.tools, th.tools { border: 0; background: none; width: 1%; white-space: nowrap; }
     tfoot td.tools { padding-top: 2px; }
     button.add, button.remove {
@@ -452,7 +473,7 @@ export class JuelTable extends LitElement {
        one of its cells has focus (the :focus-within rule above). */
     @media (pointer: coarse) {
       button.add, button.remove { min-width: 44px; min-height: 44px; }
-      input.cell-input { min-height: 44px; }
+      .cell-input { min-height: 44px; }
     }
     td.empty {
       text-align: center;

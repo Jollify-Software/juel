@@ -20,6 +20,10 @@
     </juel-table>
     <p>The page's own controls go in the slots <code>column-&lt;i&gt;</code> (each heading) and
         <code>row-&lt;i&gt;</code> (each row's first cell); above, a colour swatch for each series.</p>
+    <h2>Cells that wrap</h2>
+    <p>With <code>wrap</code>, each cell wraps its text and grows to fit it, for a list such as a team with a
+        sentence about each person. Shift+Enter starts a new line in a cell; Enter still moves down.</p>
+    <juel-table id="people" editable wrap></juel-table>
     <pre id="log"></pre>
     <style>
         .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
@@ -30,7 +34,11 @@
             const table = document.getElementById('sales');
             table.value = [['Quarter', 'Sales', 'Costs'], ['Q1', '12', '8'], ['Q2', '18', '11'], ['Q3', '15', '9']];
             table.addEventListener('value-changed', e => { log.textContent = JSON.stringify(e.detail.value); });
-            return table.updateComplete;
+            const people = document.getElementById('people');
+            people.value = [['Name', 'Role', 'About'], ['Ms Amara Okafor', 'Head teacher',
+                'Has led the school for eight years and teaches music to every class on Friday afternoons.'],
+                ['Mr Tom Hughes', 'Year 6', 'Runs the chess club.']];
+            return Promise.all([table.updateComplete, people.updateComplete]);
         }).then(() => { window.exampleReady = true; });
     </script>
 </body>
