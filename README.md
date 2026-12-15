@@ -78,6 +78,9 @@ whose target isn't there is skipped, after waiting up to `wait` ms. The older
 arrow keys move, Escape skips, Tab stays in the card; it follows Juel's light/dark look tokens,
 and with reduced motion there's no pulse or sliding. Events: `guide-step`
 (`{ index, step, target }`) and `guide-end` (`{ finished }`, true only for Done on the last step).
+A step may also have `act` (a function, may return a promise) and `actLabel` (default "Show me"):
+the card then has that button, which hides the guide, runs `act` (a `juel.demo` playing the idea
+on the page, say), waits for it, and shows the same step again.
 
 The same as markup (`examples/_Modules/guide-element.html`):
 
