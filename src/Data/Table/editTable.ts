@@ -47,6 +47,20 @@ export function removeRow(grid: TableGrid, row: number): TableGrid {
     return grid.filter((_, i) => i !== row).map(r => [...r]);
 }
 
+/**
+ * The grid with body row `from` moved to sit at `to` (both grid rows, ≥ 1; `to` is the row's place after the move).
+ * The headings never move; out of range, or `from === to`: unchanged.
+ */
+export function moveRow(grid: TableGrid, from: number, to: number): TableGrid {
+    if (from < 1 || from >= grid.length || from === to) return grid;
+    const target = Math.max(1, Math.min(to, grid.length - 1));
+    if (target === from) return grid;
+    const next = grid.map(r => [...r]);
+    const [row] = next.splice(from, 1);
+    next.splice(target, 0, row);
+    return next;
+}
+
 /** The grid without column `column`; unchanged when it's the only column or out of range. */
 export function removeColumn(grid: TableGrid, column: number): TableGrid {
     const width = grid[0]?.length ?? 0;

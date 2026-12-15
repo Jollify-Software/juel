@@ -19,10 +19,10 @@ const coarseBlock = (text: string): string | null => {
 };
 
 describe('juel-table on a touch screen', () => {
-    test('the add and remove buttons are 44 px targets', () => {
+    test('the add, remove and move-row buttons are 44 px targets', () => {
         const block = coarseBlock(source);
         expect(block).not.toBeNull();
-        expect(block!).toMatch(/button\.add,\s*button\.remove\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px/);
+        expect(block!).toMatch(/button\.add,\s*button\.remove,\s*button\.move-row\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px/);
     });
 
     test('each cell (a line or a wrapping box) is a 44 px target', () => {
