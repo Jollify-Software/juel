@@ -93,3 +93,50 @@ test('editable table: the page\'s controls sit in the column slots; plain tables
     await page.goto('examples/Data/Table/selection.html');
     await expect(page.locator('juel-table').first().locator('input.cell-input')).toHaveCount(0);
 });
+
+// Lists for websites (L2): `wrap` cells wrap and grow, Shift+Enter is a new line, Enter still moves down.
+// Control: CONTROL=1 also turns `wrap` off on #people: each of these FAILs (one-line inputs).
+const person = (page: Page, row: number, column: number) => page.locator(`#people .cell-input[data-row="${row}"][data-column="${column}"]`);
+const people = (page: Page) => page.locator('#people').evaluate((t: any) => t.value);
+const focusedIn = (page: Page) => page.locator('#people').evaluate(t => {
+    const el = t.shadowRoot!.activeElement as HTMLElement | null;
+    return el ? [Number(el.dataset.row), Number(el.dataset.column)] : null;
+});
+
+test.describe('editable table with wrap', () => {
+    test.beforeEach(async ({ page }) => {
+        await page.setViewportSize({ width: 640, height: 800 });
+        if (process.env.CONTROL) await page.locator('#people').evaluate((t: any) => { t.wrap = false; return t.updateComplete; });
+    });
+
+    test('a long cell wraps and grows to its text; a short one stays one line', async ({ page }) => {
+        expect(await person(page, 1, 2).evaluate(el => el.tagName)).toBe('TEXTAREA');
+        const long = (await person(page, 1, 2).boundingBox())!.height;
+        const short = (await person(page, 2, 2).boundingBox())!.height;
+        expect(long).toBeGreaterThan(short * 1.5);
+        expect(await person(page, 1, 2).evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    });
+
+    test('Shift+Enter is a new line in the cell; Enter moves down', async ({ page }) => {
+        await person(page, 2, 2).click();
+        await page.keyboard.press('End');
+        await page.keyboard.press('Control+End');
+        await page.keyboard.press('Shift+Enter');
+        await page.keyboard.type('And the garden.');
+        expect((await people(page))[2][2]).toBe('Runs the chess club.\nAnd the garden.');
+        expect(await focusedIn(page)).toEqual([2, 2]);
+        await person(page, 1, 0).click();
+        await page.keyboard.press('Enter');
+        expect(await focusedIn(page)).toEqual([2, 0]);
+    });
+
+    test('up and down leave a cell only from the start or end of its text', async ({ page }) => {
+        await person(page, 1, 2).click();
+        await person(page, 1, 2).evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(10, 10));
+        await page.keyboard.press('ArrowDown');
+        expect(await focusedIn(page)).toEqual([1, 2]);
+        await person(page, 1, 2).evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length));
+        await page.keyboard.press('ArrowDown');
+        expect(await focusedIn(page)).toEqual([2, 2]);
+    });
+});
