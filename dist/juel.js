@@ -5015,10 +5015,12 @@ ${this.notFound}`;if(this._committed&&a===this._committed.key){var s;return("syn
                         @input=${e=>this.set({lines:e.target.value.split("\n")})}></textarea>
                 </div>
                 <div>
-                    <label for="font">Font</label>
+                    ${this.fontItems?e0`<juel-select class="font-list" label="Font" enable-search style-field="style"
+                            .data=${this.fontItems} .value=${r.font||null}
+                            @value-changed=${e=>{e.stopPropagation();let t=e.detail.value;"string"==typeof t&&t&&this.set({font:t})}}></juel-select>`:e0`<label for="font">Font</label>
                     <select id="font" @change=${e=>this.set({font:e.target.value})}>
                         ${this.fonts.map(e=>e0`<option .value=${e} ?selected=${e===r.font}>${e}</option>`)}
-                    </select>
+                    </select>`}
                 </div>
                 <div>
                     <span class="group-label" id="shape-label">Shape</span>
@@ -5073,7 +5075,7 @@ ${this.notFound}`;if(this._committed&&a===this._committed.key){var s;return("syn
             <div class="preview" aria-live="polite">
                 ${"ready"===this.fontState?Z0(this.svg):e0`<p class="note">${"loading"===this.fontState?"Getting the font ready\u2026":"missing"===this.fontState?"This font can't be used for Word art. Choose another.":"Choose a font to see your words."}</p>`}
             </div>
-        </div>`}constructor(){super(...arguments),this.fonts=[],this.fontFor=null,this.recipe=ee({},efx),this.font=null,this.fontState="none",this.loadingFamily="",this.thumbs=new Map}};function efC(e){let t=/^#([0-9a-f]{3}|[0-9a-f]{6})([0-9a-f]{2})?$/i.exec(e.trim());return t?"#"+(3===t[1].length?[...t[1]].map(e=>e+e).join(""):t[1]).toLowerCase():"#000000"}efO.styles=em`
+        </div>`}constructor(){super(...arguments),this.fonts=[],this.fontItems=null,this.fontFor=null,this.recipe=ee({},efx),this.font=null,this.fontState="none",this.loadingFamily="",this.thumbs=new Map}};function efC(e){let t=/^#([0-9a-f]{3}|[0-9a-f]{6})([0-9a-f]{2})?$/i.exec(e.trim());return t?"#"+(3===t[1].length?[...t[1]].map(e=>e+e).join(""):t[1]).toLowerCase():"#000000"}efO.styles=em`
         :host { display: block; font-family: inherit; color: inherit; }
         .layout { display: grid; grid-template-columns: minmax(16rem, 22rem) 1fr; gap: 1rem; align-items: start; }
         @media (max-width: 700px) { .layout { grid-template-columns: 1fr; } .preview { order: -1; } }
@@ -5100,7 +5102,7 @@ ${this.notFound}`;if(this._committed&&a===this._committed.key){var s;return("syn
         .note { opacity: 0.8; margin: 0; }
         .picture-fill button { min-height: 44px; font: inherit; padding: 0.3rem 0.7rem; cursor: pointer; }
         .picture-fill .picture-thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 0.25rem; }
-    `,ef_([tp({attribute:!1})],efO.prototype,"fonts",void 0),ef_([tp({attribute:!1})],efO.prototype,"fontFor",void 0),ef_([tp({attribute:!1})],efO.prototype,"recipe",void 0),ef_([tf()],efO.prototype,"font",void 0),ef_([tf()],efO.prototype,"fontState",void 0),efO=ef_([tu("juel-word-art-editor")],efO);let efT=globalThis;null!=efT.juel||(efT.juel={}),efT.juel.diagram={parseDiagram:epE,diagramText:epO,starterDiagram:epC,layoutDiagram:epR},efT.juel.wordArt={renderWordArt:efv,readWordArt:efb,WordArtShapes:ep7,layoutWords:efn,bendContours:efo,pathContours:efr,simplifyContour:efs};var efk={};efk=":host{z-index:1000;position:fixed;bottom:20px;right:20px}button{color:#fff;cursor:pointer;background-color:#007bff;border:none;border-radius:50%;justify-content:center;align-items:center;width:50px;height:50px;font-size:24px;display:none;box-shadow:0 4px 6px rgba(0,0,0,.1)}button.visible{animation:.3s fadeIn;display:flex}button:hover{background-color:#0056b3}@keyframes fadeIn{0%{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}";var efA=function(e,t,r,n){var i,o=arguments.length,a=o<3?t:null===n?n=Object.getOwnPropertyDescriptor(t,r):n;if("object"==typeof Reflect&&"function"==typeof Reflect.decorate)a=Reflect.decorate(e,t,r,n);else for(var s=e.length-1;s>=0;s--)(i=e[s])&&(a=(o<3?i(a):o>3?i(t,r,a):i(t,r))||a);return o>3&&a&&Object.defineProperty(t,r,a),a};let efD=class extends tc{connectedCallback(){super.connectedCallback(),window.addEventListener("scroll",this.handleScroll)}firstUpdated(e){iP.init(this.shadowRoot)}disconnectedCallback(){window.removeEventListener("scroll",this.handleScroll),super.disconnectedCallback()}handleClick(e){iP.createRipple(e),window.scrollTo({top:0,behavior:"smooth"})}render(){return e0`
+    `,ef_([tp({attribute:!1})],efO.prototype,"fonts",void 0),ef_([tp({attribute:!1})],efO.prototype,"fontItems",void 0),ef_([tp({attribute:!1})],efO.prototype,"fontFor",void 0),ef_([tp({attribute:!1})],efO.prototype,"recipe",void 0),ef_([tf()],efO.prototype,"font",void 0),ef_([tf()],efO.prototype,"fontState",void 0),efO=ef_([tu("juel-word-art-editor")],efO);let efT=globalThis;null!=efT.juel||(efT.juel={}),efT.juel.diagram={parseDiagram:epE,diagramText:epO,starterDiagram:epC,layoutDiagram:epR},efT.juel.wordArt={renderWordArt:efv,readWordArt:efb,WordArtShapes:ep7,layoutWords:efn,bendContours:efo,pathContours:efr,simplifyContour:efs};var efk={};efk=":host{z-index:1000;position:fixed;bottom:20px;right:20px}button{color:#fff;cursor:pointer;background-color:#007bff;border:none;border-radius:50%;justify-content:center;align-items:center;width:50px;height:50px;font-size:24px;display:none;box-shadow:0 4px 6px rgba(0,0,0,.1)}button.visible{animation:.3s fadeIn;display:flex}button:hover{background-color:#0056b3}@keyframes fadeIn{0%{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}";var efA=function(e,t,r,n){var i,o=arguments.length,a=o<3?t:null===n?n=Object.getOwnPropertyDescriptor(t,r):n;if("object"==typeof Reflect&&"function"==typeof Reflect.decorate)a=Reflect.decorate(e,t,r,n);else for(var s=e.length-1;s>=0;s--)(i=e[s])&&(a=(o<3?i(a):o>3?i(t,r,a):i(t,r))||a);return o>3&&a&&Object.defineProperty(t,r,a),a};let efD=class extends tc{connectedCallback(){super.connectedCallback(),window.addEventListener("scroll",this.handleScroll)}firstUpdated(e){iP.init(this.shadowRoot)}disconnectedCallback(){window.removeEventListener("scroll",this.handleScroll),super.disconnectedCallback()}handleClick(e){iP.createRipple(e),window.scrollTo({top:0,behavior:"smooth"})}render(){return e0`
       <button
         type="button"
         class="${this.visible?"visible":""}"
