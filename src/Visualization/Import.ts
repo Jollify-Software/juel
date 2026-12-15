@@ -25,6 +25,7 @@ g.juel.diagram = { parseDiagram, diagramText, starterDiagram, layoutDiagram };
 // Word art (WORD-ART-PLAN WA1) on `window.juel.wordArt`: the app gives it HarfBuzz's glyph outlines and saves the
 // picture as a library asset; Edit reads the recipe back.
 import { bendContours, layoutWords, pathContours, readWordArt, renderWordArt, simplifyContour, WordArtShapes } from './WordArt/wordArt';
-g.juel.wordArt = { renderWordArt, readWordArt, WordArtShapes, layoutWords, bendContours, pathContours, simplifyContour };
+g.juel.wordArt = { renderWordArt, readWordArt, WordArtShapes, layoutWords, bendContours, pathContours, simplifyContour,
+    applyWordArtStyle, wordArtHasStyle, applyBrandColours };
 // Its editor, `<juel-word-art-editor>` (WA2): the Word art dialog's body.
-import './WordArt/WordArtEditor';
+import { applyBrandColours, applyWordArtStyle, wordArtHasStyle } from './WordArt/WordArtEditor';

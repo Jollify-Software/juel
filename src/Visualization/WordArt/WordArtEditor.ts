@@ -12,7 +12,9 @@
 // picture fill. The editor has no picture chooser of its own: "Fill with a picture…" sends `picture-requested`
 // `{ href }` (the picture now, or ''), and the host opens its own chooser and answers with `setPicture(href)` (best a
 // `data:` address: a Word art is shown as a picture, and a picture can't fetch another file), as `juel-table`'s
-// picture cells do. Later: ready-made styles and the brand's colours (§3 points 5–6).
+// picture cells do. WA5: ready-made styles and a brand's colours (§3 points 5–6), both given by the host (`styles`,
+// `brands`): a style is a font, a shape and a finish under a plain name, and choosing one keeps her words; a brand's
+// button sets the fill and the outline to its colours (fixed in the picture: a picture can't read the page's colours).
 import { css, html, LitElement, nothing, PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
@@ -31,6 +33,51 @@ export const WordArtShadowNames: Record<WordArtShadow, string> = { hard: 'Hard',
 
 /** A new Word art's recipe before anything is chosen. */
 export const DefaultWordArtRecipe: WordArtRecipe = { lines: ['Your words'], font: '', shape: 'straight', amount: 0.5, fill: '#1f5f8b' };
+
+/** A ready-made style (§3 point 5): a font, a shape and a finish together, under a plain name ("Fairground"). Choosing
+ *  it gives the Word art all of its look and keeps the words (a picture fill goes: a style is its own finish). */
+export interface WordArtStyle {
+    name: string;
+    look: Omit<WordArtRecipe, 'lines' | 'picture'>;
+    /** What it's for (the host's themed font set, "Circus and fairground"): said with its name when pointed at. */
+    group?: string;
+}
+
+/** A brand's colours for "Colours from …" (§3 point 6): `main` fills the letters, `second` outlines them. */
+export interface WordArtBrand {
+    name: string;
+    main: string;
+    second?: string;
+}
+
+/** `recipe` in `style`: the style's whole look, the recipe's words. */
+export function applyWordArtStyle(recipe: WordArtRecipe, style: WordArtStyle): WordArtRecipe {
+    return { ...JSON.parse(JSON.stringify(style.look)), lines: [...recipe.lines] } as WordArtRecipe;
+}
+
+/** Whether `recipe` looks exactly as `style` does (its words aside): the style shown as chosen. */
+export function wordArtHasStyle(recipe: WordArtRecipe, style: WordArtStyle): boolean {
+    const { lines: _lines, picture, ...look } = recipe;
+    return !picture && canonical(look) === canonical(style.look);
+}
+
+/** `recipe` in `brand`'s colours: the fill its main colour, an outline (on, if it was off) its second colour or white,
+ *  a blend's far colour its second colour too. Everything else stays. */
+export function applyBrandColours(recipe: WordArtRecipe, brand: WordArtBrand): WordArtRecipe {
+    const second = brand.second ?? '#ffffff';
+    return {
+        ...recipe,
+        fill: brand.main,
+        outline: { colour: second, width: recipe.outline?.width ?? OutlineWidth },
+        ...(recipe.gradient ? { gradient: { ...recipe.gradient, to: second } } : {}),
+    };
+}
+
+/** JSON with every object's keys in order, so two looks compare by what they hold. */
+function canonical(value: unknown): string {
+    return JSON.stringify(value, (_key, v) => v && typeof v === 'object' && !Array.isArray(v)
+        ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : v);
+}
 
 /** An outline's and a shadow's sizes when they're first turned on, in ems. */
 const OutlineWidth = 0.03;
@@ -67,6 +114,19 @@ export class JuelWordArtEditor extends LitElement {
         .note { opacity: 0.8; margin: 0; }
         .picture-fill button { min-height: 44px; font: inherit; padding: 0.3rem 0.7rem; cursor: pointer; }
         .picture-fill .picture-thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 0.25rem; }
+        details.styles-box > summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+        .styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: 0.3rem; }
+        .styles button { min-height: 44px; display: flex; flex-direction: column; align-items: center; gap: 0.1rem;
+            padding: 0.25rem; font: inherit; font-size: 0.8em; line-height: 1.15; color: inherit; cursor: pointer;
+            background: var(--juel-word-art-style-background, rgba(127, 127, 127, 0.14));
+            border: 1px solid transparent; border-radius: 0.4rem; }
+        .styles button[aria-checked=true] { outline: 3px solid var(--juel-accent, #1f5f8b); outline-offset: 1px; font-weight: 600; }
+        .styles button:focus-visible { outline: 3px solid var(--juel-focus, #e07a00); outline-offset: 2px; }
+        .styles .thumb { height: 1.8rem; width: 100%; display: flex; justify-content: center; align-items: center; }
+        .styles .thumb svg { height: 100%; width: auto; max-width: 100%; }
+        .brands { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+        .brands button { min-height: 44px; font: inherit; padding: 0.3rem 0.7rem; cursor: pointer; display: flex; align-items: center; gap: 0.4rem; }
+        .brands .swatch { width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 2px solid; box-sizing: border-box; }
     `;
 
     /** The font families to offer, as the font lists name them. */
@@ -79,6 +139,10 @@ export class JuelWordArtEditor extends LitElement {
     @property({ attribute: false }) fontItems: unknown[] | null = null;
     /** Gives a family's outlines. Without it, or without the font, the picture waits. */
     @property({ attribute: false }) fontFor: WordArtFontSource | null = null;
+    /** Ready-made styles to offer above the font (§3 point 5), in order. */
+    @property({ attribute: false }) styles: WordArtStyle[] = [];
+    /** Brands whose colours a button sets (§3 point 6): "Colours from Hope". None, no buttons. */
+    @property({ attribute: false }) brands: WordArtBrand[] = [];
     /** The Word art being made. Set it to open one (`readWordArt` of a saved picture). */
     @property({ attribute: false }) recipe: WordArtRecipe = { ...DefaultWordArtRecipe };
 
@@ -86,6 +150,10 @@ export class JuelWordArtEditor extends LitElement {
     @state() private fontState: 'none' | 'loading' | 'ready' | 'missing' = 'none';
     private loadingFamily = '';
     private thumbs = new Map<string, string>();
+    /** The styles' fonts, by family (null: that font can't be had); their pictures, by style name. */
+    private styleFonts = new Map<string, WordArtFont | null>();
+    private styleThumbs = new Map<string, string>();
+    @state() private styleFontsReady = 0;
 
     /** The picture as it stands (an SVG with the recipe inside), or '' while there's no font. */
     get svg(): string {
@@ -95,6 +163,7 @@ export class JuelWordArtEditor extends LitElement {
     protected willUpdate(changed: PropertyValues): void {
         if ((changed.has('fonts') || changed.has('recipe')) && !this.recipe.font && this.fonts.length)
             this.recipe = { ...this.recipe, font: this.fonts[0] };
+        if (changed.has('styles') || changed.has('fontFor')) this.loadStyleFonts();
         if (changed.has('recipe') || changed.has('fontFor')) {
             const family = this.recipe.font;
             if (family !== this.loadingFamily || changed.has('fontFor')) this.loadFont(family);
@@ -113,6 +182,84 @@ export class JuelWordArtEditor extends LitElement {
         this.font = font;
         this.fontState = font ? 'ready' : 'missing';
         if (font) this.changed();
+    }
+
+    /** Each style's font, once, so its button can show its name drawn in its own look. */
+    private loadStyleFonts(): void {
+        if (this.styleFontsFor !== this.fontFor) { this.styleFonts.clear(); this.styleThumbs.clear(); this.styleFontsFor = this.fontFor; }
+        const source = this.fontFor;
+        if (!source) return;
+        for (const family of new Set(this.styles.map(s => s.look.font))) {
+            if (this.styleFonts.has(family)) continue;
+            this.styleFonts.set(family, null);
+            Promise.resolve().then(() => source(family)).catch(() => null).then(font => {
+                if (this.fontFor !== source || !font) return;
+                this.styleFonts.set(family, font);
+                this.styleFontsReady++;
+            });
+        }
+    }
+    private styleFontsFor: WordArtFontSource | null = null;
+
+    private styleThumb(style: WordArtStyle): string {
+        const font = this.styleFonts.get(style.look.font);
+        if (!font) return '';
+        let svg = this.styleThumbs.get(style.name);
+        if (svg === undefined) {
+            try { svg = renderWordArt({ ...style.look, lines: [style.name] } as WordArtRecipe, font); } catch { svg = ''; }
+            this.styleThumbs.set(style.name, svg);
+        }
+        return svg;
+    }
+
+    /** Gives the Word art `style`'s look, keeping her words. */
+    chooseStyle(style: WordArtStyle): void {
+        this.recipe = applyWordArtStyle(this.recipe, style);
+        // A new font: the picture follows when it's loaded (loadFont sends the change); the same font, now.
+        if (this.recipe.font === this.loadingFamily && this.font) this.changed();
+    }
+
+    private onStyleKey(e: KeyboardEvent): void {
+        const styles = this.styles, last = styles.length - 1;
+        if (last < 0) return;
+        const index = Math.max(0, styles.findIndex(s => (e.target as HTMLElement).dataset.style === s.name));
+        const next = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (index === last ? 0 : index + 1)
+            : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (index === 0 ? last : index - 1)
+            : e.key === 'Home' ? 0 : e.key === 'End' ? last : -1;
+        if (next < 0) return;
+        e.preventDefault();
+        this.chooseStyle(styles[next]);
+        this.updateComplete.then(() => [...this.renderRoot.querySelectorAll<HTMLButtonElement>('.styles button')]
+            .find(b => b.dataset.style === styles[next].name)?.focus());
+    }
+
+    private renderStyles() {
+        if (!this.styles.length) return nothing;
+        const r = this.recipe;
+        const chosen = this.styles.findIndex(s => wordArtHasStyle(r, s));
+        return html`<details class="styles-box" open>
+            <summary id="styles-label">Ready-made styles</summary>
+            <div class="styles" role="radiogroup" aria-labelledby="styles-label" @keydown=${this.onStyleKey}>
+                ${this.styles.map((s, i) => {
+                    const picture = this.styleThumb(s);
+                    return html`<button type="button" role="radio" data-style=${s.name} title=${s.group ? `${s.name}: ${s.group}` : s.name}
+                        aria-checked=${i === chosen ? 'true' : 'false'} tabindex=${i === (chosen < 0 ? 0 : chosen) ? 0 : -1}
+                        @click=${() => this.chooseStyle(s)}>
+                        <span class="thumb" aria-hidden="true">${picture ? unsafeSVG(picture) : nothing}</span>
+                        <span>${s.name}</span></button>`;
+                })}
+            </div>
+        </details>`;
+    }
+
+    private renderBrands() {
+        if (!this.brands.length) return nothing;
+        return html`<div class="brands">
+            ${this.brands.map(b => html`<button type="button" class="brand-colours"
+                @click=${() => { const { fill, outline, gradient } = applyBrandColours(this.recipe, b); this.set({ fill, outline, gradient }); }}>
+                <span class="swatch" aria-hidden="true" style=${`background:${b.main};border-color:${b.second ?? '#ffffff'}`}></span>
+                Colours from ${b.name}</button>`)}
+        </div>`;
     }
 
     private set(over: Partial<WordArtRecipe>): void {
@@ -185,6 +332,7 @@ export class JuelWordArtEditor extends LitElement {
                     <textarea id="words" rows="2" .value=${r.lines.join('\n')}
                         @input=${(e: Event) => this.set({ lines: (e.target as HTMLTextAreaElement).value.split('\n') })}></textarea>
                 </div>
+                ${this.renderStyles()}
                 <div>
                     ${this.fontItems ? html`<juel-select class="font-list" label="Font" enable-search style-field="style"
                             .data=${this.fontItems} .value=${r.font || null}
@@ -215,6 +363,7 @@ export class JuelWordArtEditor extends LitElement {
                         @input=${(e: Event) => this.set({ fill: (e.target as HTMLInputElement).value })}>
                     <label for="fill">Colour</label>
                 </div>
+                ${this.renderBrands()}
                 <div class="row">
                     <input id="outline" type="checkbox" .checked=${!!r.outline}
                         @change=${(e: Event) => this.set({ outline: (e.target as HTMLInputElement).checked ? { colour: '#ffffff', width: OutlineWidth } : undefined })}>
