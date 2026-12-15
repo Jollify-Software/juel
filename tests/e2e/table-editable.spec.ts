@@ -140,3 +140,44 @@ test.describe('editable table with wrap', () => {
         expect(await focusedIn(page)).toEqual([2, 2]);
     });
 });
+
+// Lists for websites (L2): a picture cell is a button that asks the page for a picture; she never types a file's name.
+// Control: CONTROL=1 also takes `cellKind` off #people: each of these FAILs (the Photo cells are text boxes again).
+test.describe('editable table with a picture column', () => {
+    test.beforeEach(async ({ page }) => {
+        if (process.env.CONTROL) await page.locator('#people').evaluate((t: any) => { t.cellKind = null; return t.updateComplete; });
+    });
+
+    test('a picture cell is a button with the picture and plain words; the heading stays text', async ({ page }) => {
+        expect(await person(page, 1, 3).evaluate(el => el.tagName)).toBe('BUTTON');
+        await expect(person(page, 1, 3)).toHaveAttribute('aria-label', 'Row 1, column 4: Change the picture');
+        await expect(person(page, 2, 3)).toHaveAttribute('aria-label', 'Row 2, column 4: Choose a picture');
+        expect(await person(page, 1, 3).locator('img').getAttribute('src')).toMatch(/^data:image\/svg\+xml/);
+        expect(await person(page, 2, 3).locator('img').count()).toBe(0);
+        expect(await person(page, 0, 3).evaluate(el => el.tagName)).toBe('TEXTAREA');
+    });
+
+    test('a click asks for a picture and the answer lands in the grid', async ({ page }) => {
+        await person(page, 2, 3).click();
+        await expect(page.locator('#log')).toContainText('pictures/tom.svg');
+        expect((await people(page))[2][3]).toBe('pictures/tom.svg');
+        await expect(person(page, 2, 3)).toHaveAttribute('aria-label', 'Row 2, column 4: Change the picture');
+        expect(await person(page, 2, 3).locator('img').count()).toBe(1);
+    });
+
+    test('Enter on a picture cell asks for a picture; Tab and the arrows move through it', async ({ page }) => {
+        await person(page, 1, 2).click();
+        await person(page, 1, 2).evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length));
+        await page.keyboard.press('Tab');
+        expect(await focusedIn(page)).toEqual([1, 3]);
+        await page.keyboard.press('Enter');
+        expect((await people(page))[1][3]).toBe('pictures/tom.svg');
+        expect(await focusedIn(page)).toEqual([1, 3]);
+        await page.keyboard.press('ArrowLeft');
+        expect(await focusedIn(page)).toEqual([1, 2]);
+        await page.keyboard.press('ArrowRight');
+        expect(await focusedIn(page)).toEqual([1, 3]);
+        await page.keyboard.press('ArrowDown');
+        expect(await focusedIn(page)).toEqual([2, 3]);
+    });
+});

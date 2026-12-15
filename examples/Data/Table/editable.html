@@ -22,7 +22,8 @@
         <code>row-&lt;i&gt;</code> (each row's first cell); above, a colour swatch for each series.</p>
     <h2>Cells that wrap</h2>
     <p>With <code>wrap</code>, each cell wraps its text and grows to fit it, for a list such as a team with a
-        sentence about each person. Shift+Enter starts a new line in a cell; Enter still moves down.</p>
+        sentence about each person. Shift+Enter starts a new line in a cell; Enter still moves down. The Photo
+        column is a picture cell (<code>cellKind</code>): choosing it asks the page for a picture.</p>
     <juel-table id="people" editable wrap></juel-table>
     <pre id="log"></pre>
     <style>
@@ -35,9 +36,22 @@
             table.value = [['Quarter', 'Sales', 'Costs'], ['Q1', '12', '8'], ['Q2', '18', '11'], ['Q3', '15', '9']];
             table.addEventListener('value-changed', e => { log.textContent = JSON.stringify(e.detail.value); });
             const people = document.getElementById('people');
-            people.value = [['Name', 'Role', 'About'], ['Ms Amara Okafor', 'Head teacher',
-                'Has led the school for eight years and teaches music to every class on Friday afternoons.'],
-                ['Mr Tom Hughes', 'Year 6', 'Runs the chess club.']];
+            people.value = [['Name', 'Role', 'About', 'Photo'], ['Ms Amara Okafor', 'Head teacher',
+                'Has led the school for eight years and teaches music to every class on Friday afternoons.', 'pictures/amara.svg'],
+                ['Mr Tom Hughes', 'Year 6', 'Runs the chess club.', '']];
+            // The Photo column is a picture cell: the page answers picture-requested with its own picker (here, the
+            // next of two made-up pictures) and draws each picture from its path.
+            const pictures = { 'pictures/amara.svg': '#c2410c', 'pictures/tom.svg': '#0369a1' };
+            people.cellKind = (column, heading) => heading === 'Photo' ? 'picture' : 'text';
+            people.pictureSrc = value => pictures[value]
+                ? 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="${pictures[value]}"/></svg>`)
+                : null;
+            people.addEventListener('picture-requested', e => {
+                log.textContent = 'picture-requested ' + JSON.stringify(e.detail);
+                const { row, column, value } = e.detail;
+                people.setCellValue(row, column, value === 'pictures/tom.svg' ? 'pictures/amara.svg' : 'pictures/tom.svg');
+            });
+            people.addEventListener('value-changed', e => { log.textContent = JSON.stringify(e.detail.value); });
             return Promise.all([table.updateComplete, people.updateComplete]);
         }).then(() => { window.exampleReady = true; });
     </script>

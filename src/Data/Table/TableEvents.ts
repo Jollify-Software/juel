@@ -11,5 +11,9 @@ export enum TableEvents {
     SortChanged = "sort-changed",
     // An editable table's grid changed (a cell typed, a row or column added
     // or removed, cells pasted): { value: string[][] }, a new grid each time.
-    ValueChanged = "value-changed"
+    ValueChanged = "value-changed",
+    // An editable table's picture cell was chosen (a click, Enter or Space): { row, column, value },
+    // `row` a grid row (1 is the first body row). The page opens its own picture picker and answers
+    // with setCellValue(row, column, path); cancelling changes nothing.
+    PictureRequested = "picture-requested"
 }
