@@ -41,6 +41,13 @@ export enum SelectionMode {
  * `wrap` (with `editable`): each cell wraps its text and grows to fit it, for longer words such as a
  * sentence about someone in a list. Enter still moves (or adds a row) and Shift+Enter starts a new line in
  * the cell; up and down leave the cell only from the start or end of its text.
+ *
+ * Picture cells (with `editable`): `cellKind(column, heading)` returning `'picture'` makes that column's body
+ * cells a button (the picture, through `pictureSrc(value)`, and "Choose a picture" / "Change the picture")
+ * instead of a text box, so a person never types a file's name. A click, Enter or Space fires
+ * `picture-requested` `{ row, column, value }`; the page opens its own picker and answers with
+ * `setCellValue(row, column, path)`. Headings stay text; Tab and the arrow keys move through a picture cell
+ * as through an empty one.
  */
 /** A Lucide glyph on one of the editable table's add and remove buttons. */
 const toolIcon = (glyph: string) => html`<span class="tool-icon" aria-hidden="true" style=${`--icon: url("${lucideIcon(glyph)}")`}></span>`;
@@ -64,7 +71,29 @@ export class JuelTable extends LitElement {
   @property({ attribute: false }) labels = {
     addRow: 'Add a row', addColumn: 'Add a column', removeRow: 'Remove this row', removeColumn: 'Remove this column',
     heading: (column: number) => `Column ${column + 1} heading`, cell: (row: number, column: number) => `Row ${row}, column ${column + 1}`,
+    choosePicture: 'Choose a picture', changePicture: 'Change the picture',
   };
+  /** Which editable columns hold a picture rather than text (see the class notes); null: every column is text. */
+  @property({ attribute: false }) cellKind: ((column: number, heading: string) => 'text' | 'picture') | null = null;
+  /** A picture cell's value as an image address for its thumbnail; null (or no function): no thumbnail. */
+  @property({ attribute: false }) pictureSrc: ((value: string) => string | null) | null = null;
+
+  /** Sets cell (`row`, `column`) of the editable grid (row 0 is the headings) and fires `value-changed`, as typing does: the answer to `picture-requested`. */
+  setCellValue(row: number, column: number, text: string) {
+    this.commitGrid(setCell(this.grid, row, column, text));
+  }
+
+  private isPictureColumn(grid: TableGrid, column: number): boolean {
+    return this.cellKind?.(column, grid[0][column]) === 'picture';
+  }
+
+  private requestPicture(row: number, column: number) {
+    this.dispatchEvent(new CustomEvent(TableEvents.PictureRequested, {
+      detail: { row, column, value: this.grid[row]?.[column] ?? '' },
+      bubbles: true,
+      composed: true
+    }));
+  }
 
   /** The editable cell to focus after the next render (grid row, column), with the caret at its end. */
   private pendingFocus: { row: number; column: number } | null = null;
@@ -243,9 +272,10 @@ export class JuelTable extends LitElement {
     const target = this.pendingFocus;
     if (!target || !this.editable) return;
     this.pendingFocus = null;
-    const input = this.renderRoot.querySelector<HTMLInputElement | HTMLTextAreaElement>(`.cell-input[data-row="${target.row}"][data-column="${target.column}"]`);
+    const input = this.renderRoot.querySelector<HTMLElement>(`.cell-input[data-row="${target.row}"][data-column="${target.column}"]`);
     if (!input) return;
     input.focus();
+    if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) return; // a picture cell's button
     const end = input.value.length;
     input.setSelectionRange(end, end);
   }
@@ -265,9 +295,15 @@ export class JuelTable extends LitElement {
   private onCellKeydown(row: number, column: number, event: KeyboardEvent) {
     const grid = this.grid;
     const last = { row: grid.length - 1, column: grid[0].length - 1 };
-    const input = event.target as HTMLInputElement | HTMLTextAreaElement;
-    const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
-    const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+    const target = event.target as HTMLElement;
+    // A picture cell (a button) has no text: the arrows leave it at once, and Enter / Space choose a picture.
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.requestPicture(row, column); return; }
+    }
+    const input = target as HTMLInputElement | HTMLTextAreaElement;
+    const text = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+    const atStart = !text || (input.selectionStart === 0 && input.selectionEnd === 0);
+    const atEnd = !text || (input.selectionStart === input.value.length && input.selectionEnd === input.value.length);
     const move = (r: number, c: number) => { event.preventDefault(); this.focusCell(r, c); };
     switch (event.key) {
       case 'Tab':
@@ -311,6 +347,18 @@ export class JuelTable extends LitElement {
           @input=${(e: Event) => this.onCellInput(row, column, e)}
           @keydown=${(e: KeyboardEvent) => this.onCellKeydown(row, column, e)}
           @paste=${(e: ClipboardEvent) => this.onCellPaste(row, column, e)}>`;
+    const picture = (row: number, column: number, label: string) => {
+      const value = grid[row][column];
+      const src = value ? this.pictureSrc?.(value) ?? null : null;
+      const words = value ? l.changePicture : l.choosePicture;
+      return html`<button type="button" class="cell-input cell-picture" data-row=${row} data-column=${column}
+          aria-label="${label}: ${words}" @click=${() => this.requestPicture(row, column)}
+          @keydown=${(e: KeyboardEvent) => this.onCellKeydown(row, column, e)}>${src
+            ? html`<img class="picture-thumb" src=${src} alt="">`
+            : html`<span class="picture-thumb picture-none">${toolIcon('lucide-image')}</span>`}<span class="picture-words">${words}</span></button>`;
+    };
+    const body = (row: number, column: number, label: string) =>
+      this.isPictureColumn(grid, column) ? picture(row, column, label) : input(row, column, label);
     return html`
       <table class="editable">
         <thead>
@@ -327,7 +375,7 @@ export class JuelTable extends LitElement {
         <tbody>
           ${grid.slice(1).map((cells, i) => html`<tr>
             ${cells.map((_, column) => html`<td>
-              <div class="cell-box">${column === 0 ? html`<slot name="row-${i}"></slot>` : ''}${input(i + 1, column, l.cell(i + 1, column))}</div>
+              <div class="cell-box">${column === 0 ? html`<slot name="row-${i}"></slot>` : ''}${body(i + 1, column, l.cell(i + 1, column))}</div>
             </td>`)}
             <td class="tools"><button type="button" class="remove remove-row" tabindex="-1" title=${l.removeRow} aria-label="${l.removeRow} (${i + 1})"
               ?disabled=${grid.length <= 2} @click=${() => this.commitGrid(removeRow(grid, i + 1))}>${toolIcon('lucide-trash-2')}</button></td>
@@ -449,6 +497,17 @@ export class JuelTable extends LitElement {
       field-sizing: content; min-height: 2.2em; border: 0; margin: 0; padding: 6px 8px; font: inherit; color: inherit;
       background: transparent; white-space: pre-wrap; overflow-wrap: anywhere;
     }
+    /* A picture cell: the picture (or a picture glyph) and the words to choose one; the whole cell is the button. */
+    button.cell-picture {
+      flex: 1; display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; min-height: 2.2em;
+      border: 0; margin: 0; padding: 4px 8px; font: inherit; color: inherit; background: transparent; cursor: pointer; text-align: left;
+    }
+    button.cell-picture:hover { background: var(--juel-hover, #f0f0f0); }
+    .picture-thumb { flex: none; width: 32px; height: 32px; object-fit: cover; border-radius: var(--juel-radius-sm, 4px); }
+    .picture-none { display: inline-flex; align-items: center; justify-content: center; border: 1px dashed var(--juel-border, #ccc); }
+    .picture-none .tool-icon { display: inline-block; width: 16px; height: 16px; background: currentColor;
+      -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+    .picture-words { color: var(--juel-text-muted, #555); font-size: 0.9em; }
     .cell-input:focus { outline: 2px solid var(--juel-accent, var(--primary, #007bff)); outline-offset: -2px; }
     td.tools, th.tools { border: 0; background: none; width: 1%; white-space: nowrap; }
     tfoot td.tools { padding-top: 2px; }
