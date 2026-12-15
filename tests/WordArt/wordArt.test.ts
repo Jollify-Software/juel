@@ -1,6 +1,6 @@
 // Word art part 1 (WORD-ART-PLAN.md WA1): a closed outline in, a closed outline out, per shape; the recipe read back
 // unchanged. The font is a fake: every letter a 500 × 700 box (or an "O" with curves), 600 wide, 1000 to the em.
-import { bendContours, layoutWords, pathContours, readWordArt, renderWordArt, simplifyContour, WordArtShapes,
+import { bendContours, layoutLetters, layoutWords, pathContours, readWordArt, renderWordArt, simplifyContour, WordArtShapes,
     type WordArtFont, type WordArtRecipe } from '../../src/Visualization/WordArt/wordArt';
 
 const boxGlyph = 'M0,0L500,0L500,700L0,700Z';
@@ -15,7 +15,8 @@ const centreY = (c: [number, number][]) => c.reduce((s, p) => s + p[1], 0) / c.l
 const centreX = (c: [number, number][]) => c.reduce((s, p) => s + p[0], 0) / c.length;
 const width = (c: [number, number][]) => Math.max(...c.map(p => p[0])) - Math.min(...c.map(p => p[0]));
 const height = (c: [number, number][]) => Math.max(...c.map(p => p[1])) - Math.min(...c.map(p => p[1]));
-const pathOf = (svg: string) => /<path d="([^"]*)"/.exec(svg)![1];
+// Every letter's outline, in order (WA7b: a path per letter).
+const pathOf = (svg: string) => [...svg.matchAll(/<path\b[^>]*\sd="([^"]*)"/g)].map(m => m[1]).join('');
 
 describe('word art outlines', () => {
     test('a path is read into closed outlines, curves split into pieces', () => {
@@ -141,18 +142,50 @@ describe('word art pictures', () => {
         expect(readWordArt(renderWordArt(r, font))).toEqual(r);
     });
 
-    test('no finishes: one path, nothing drawn twice', () => {
-        const svg = renderWordArt(recipe({ outline: { colour: '#222', width: 0.04 } }), font);
+    test('no finishes and no outline: one group of the letters\' paths, nothing drawn twice', () => {
+        const svg = renderWordArt(recipe(), font);
         expect(svg).not.toContain('<use');
         expect(svg).not.toContain('<defs>');
+        expect(svg.match(/<path /g)).toHaveLength(10);
     });
 
     const viewBox = (svg: string) => /viewBox="([^"]*)"/.exec(svg)![1].split(' ').map(Number);
-    const uses = (svg: string) => svg.match(/<use [^>]*\/>/g) ?? [];
+    // A picture's layers, back to front: each a <g> holding a <use> per letter (WA7b).
+    const uses = (svg: string) => svg.match(/<g\b[^>]*>/g) ?? [];
 
-    test('a gradient runs from the fill to its colour at its angle', () => {
+    test('an outline is a layer under the letters, so a letter\'s outline never covers the one beside it', () => {
+        const layers = uses(renderWordArt(recipe({ outline: { colour: '#222', width: 0.04 } }), font));
+        expect(layers).toHaveLength(2);
+        expect(layers[0]).toContain('stroke="#222" stroke-width="4"');
+        expect(layers[1]).toBe('<g fill="#c0392b">');
+    });
+
+    test('each letter is its own path, and every layer holds every letter, marked with its letter and word (WA7b)', () => {
+        const svg = renderWordArt(recipe({ lines: ['Summer Fair', 'OPEN 8'], shape: 'arch-up', outline: { colour: '#222', width: 0.02 },
+            shadow: { kind: 'hard', colour: '#333', x: 0.05, y: 0.05 } }), font);
+        const id = /<path id="(word-art-\w+)-0"/.exec(svg)![1];
+        expect(svg.match(new RegExp(`<path id="${id}-\\d+"`, 'g'))).toHaveLength(15);
+        const groups = svg.split(/<g\b[^>]*>/).slice(1).map(g => g.slice(0, g.indexOf('</g>')));
+        expect(groups).toHaveLength(3);
+        for (const g of groups) {
+            const marks = [...g.matchAll(/<use href="#[^"]+-(\d+)" data-letter="(\d+)"\/>/g)].map(m => [Number(m[1]), Number(m[2])]);
+            expect(marks.map(m => m[1])).toEqual([...Array(15).keys()]);
+            expect(marks.every(m => m[0] === m[1])).toBe(true);
+        }
+        // Summer (6) · Fair (4) · OPEN (4) · 8 (1): a space and a new line each start a word. Said once, on each outline.
+        expect([...svg.matchAll(/<path id="[^"]+-\d+" data-word="(\d+)"/g)].map(m => Number(m[1]))).toEqual([0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3]);
+        expect(layoutLetters(['AB C', 'D'], font).map(l => l.word)).toEqual([0, 0, 1, 2]);
+        expect(layoutLetters(['AB C'], font).flatMap(l => l.contours)).toEqual(layoutWords(['AB C'], font));
+    });
+
+    test('a gradient runs from the fill to its colour at its angle, across the whole words (not each letter)', () => {
         const svg = renderWordArt(recipe({ gradient: { to: 'gold', angle: 90 } }), font);
-        expect(svg).toMatch(/<linearGradient id="(word-art-\w+)-fill" x1="0.5" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#c0392b"\/><stop offset="1" stop-color="gold"\/>/);
+        const [, x1, y1, x2, y2] = /<linearGradient id="word-art-\w+-fill" gradientUnits="userSpaceOnUse" x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)"><stop offset="0" stop-color="#c0392b"\/><stop offset="1" stop-color="gold"\/>/.exec(svg)!.map(Number);
+        // Top to bottom over the letters' box (the picture's box less its padding).
+        const box = viewBox(svg);
+        expect(x1).toBeCloseTo(x2, 3);
+        expect(y1).toBeCloseTo(box[1] + 1, 1);
+        expect(y2).toBeCloseTo(box[1] + box[3] - 1, 1);
         const id = /<linearGradient id="([^"]+)"/.exec(svg)![1];
         expect(uses(svg).at(-1)).toContain(`fill="url(#${id})"`);
     });
@@ -161,17 +194,19 @@ describe('word art pictures', () => {
         const svg = renderWordArt(recipe({ gradient: { to: 'gold', angle: 0 }, outline: { colour: '#222', width: 0.02 }, stripes: { colour: 'white', width: 0.05, angle: 30 } }), font);
         expect(svg).toMatch(/<pattern id="(word-art-\w+)-stripes" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate\(30\)"><rect width="5" height="10" fill="white"\/><\/pattern>/);
         const layers = uses(svg), id = /<pattern id="([^"]+)"/.exec(svg)![1];
-        expect(layers).toHaveLength(2);
-        expect(layers[0]).toMatch(/fill="url\(#word-art-\w+-fill\)"/);
-        expect(layers[1]).toBe(`<use href="#${id.replace('-stripes', '')}" fill="url(#${id})"/>`);
+        expect(layers).toHaveLength(3);
+        expect(layers[0]).toContain('stroke="#222"');
+        expect(layers[1]).toMatch(/fill="url\(#word-art-\w+-fill\)"/);
+        expect(layers[2]).toBe(`<g fill="url(#${id})">`);
     });
 
     test('a second outline is drawn behind the first, wider by twice its width', () => {
         const svg = renderWordArt(recipe({ outline: { colour: '#222', width: 0.04 }, secondOutline: { colour: 'white', width: 0.05 } }), font);
         const layers = uses(svg);
-        expect(layers).toHaveLength(2);
+        expect(layers).toHaveLength(3);
         expect(layers[0]).toContain('stroke="white" stroke-width="14"');
         expect(layers[1]).toContain('stroke="#222" stroke-width="4"');
+        expect(layers[2]).toBe('<g fill="#c0392b">');
     });
 
     test('a hard shadow is one copy at its offset, and the picture grows to hold it', () => {
@@ -220,7 +255,7 @@ describe('word art pictures', () => {
         const layers = uses(svg);
         // Back to front: the letters (gradient), the picture, the stripes.
         expect(layers.at(-3)).toContain(`fill="url(#${id}-fill)"`);
-        expect(layers.at(-2)).toBe(`<use href="#${id}" fill="url(#${id}-picture)"/>`);
+        expect(layers.at(-2)).toBe(`<g fill="url(#${id}-picture)">`);
         expect(layers.at(-1)).toContain('-stripes)');
         expect(svg.split(png)).toHaveLength(2);
         expect(readWordArt(svg)!.picture).toEqual({ href: png });
