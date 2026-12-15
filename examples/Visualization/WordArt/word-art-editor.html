@@ -33,6 +33,14 @@
                 log.textContent = `${r.lines.join(' / ')}: ${r.shape} ${r.amount}` +
                     (r.outline ? ', outline' : '') + (r.shadow ? `, ${r.shadow.kind} shadow` : '');
             });
+            // The host's picture chooser: this page answers with a made-up picture (stripes of two colours), as a
+            // data: address. `?nopicture` leaves the request unanswered (the browser test's control).
+            const stripes = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">' +
+                '<rect width="20" height="20" fill="#e07a00"/><rect width="10" height="20" fill="#1f5f8b"/></svg>');
+            editor.addEventListener('picture-requested', e => {
+                log.dataset.asked = e.detail.href ? 'change' : 'new';
+                if (!location.search.includes('nopicture')) editor.setPicture(stripes);
+            });
             window.exampleReady = true;
         });
     </script>

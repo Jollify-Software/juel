@@ -8,8 +8,11 @@
 // recipe and the picture (`renderWordArt`'s SVG, which carries the recipe, so Edit can reopen it with `readWordArt`).
 //
 // Part 1 (night 47): words, font, shape and how much, colour, outline, shadow. Part 2: the other finishes a second
-// outline, a blend into a second colour, stripes, a glow and a 3D edge, each on or off with its colour. Later: the
-// picture fill (it needs the host's picture chooser), ready-made styles and the brand's colours (§3 points 4–6).
+// outline, a blend into a second colour, stripes, a glow and a 3D edge, each on or off with its colour. WA3: the
+// picture fill. The editor has no picture chooser of its own: "Fill with a picture…" sends `picture-requested`
+// `{ href }` (the picture now, or ''), and the host opens its own chooser and answers with `setPicture(href)` (best a
+// `data:` address: a Word art is shown as a picture, and a picture can't fetch another file), as `juel-table`'s
+// picture cells do. Later: ready-made styles and the brand's colours (§3 points 5–6).
 import { css, html, LitElement, nothing, PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
@@ -62,6 +65,8 @@ export class JuelWordArtEditor extends LitElement {
             border: 1px dashed currentColor; border-radius: 0.5rem; }
         .preview svg { max-width: 100%; max-height: 24rem; height: auto; }
         .note { opacity: 0.8; margin: 0; }
+        .picture-fill button { min-height: 44px; font: inherit; padding: 0.3rem 0.7rem; cursor: pointer; }
+        .picture-fill .picture-thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 0.25rem; }
     `;
 
     /** The font families to offer, as the font lists name them. */
@@ -107,6 +112,23 @@ export class JuelWordArtEditor extends LitElement {
     private set(over: Partial<WordArtRecipe>): void {
         this.recipe = { ...this.recipe, ...over };
         if (!('font' in over)) this.changed();
+    }
+
+    /** The host's answer to `picture-requested`: fill the letters with this picture, or take it away (''/null). */
+    setPicture(href: string | null): void {
+        this.set({ picture: href ? { href } : undefined });
+    }
+
+    /** Takes the picture away, and keeps the keyboard on "Fill with a picture…" (its own button is gone). */
+    private takePictureAway(): void {
+        this.setPicture(null);
+        this.updateComplete.then(() => this.renderRoot.querySelector<HTMLButtonElement>('#picture')?.focus());
+    }
+
+    private requestPicture(): void {
+        this.dispatchEvent(new CustomEvent('picture-requested', {
+            detail: { href: this.recipe.picture?.href ?? '' }, bubbles: true, composed: true,
+        }));
     }
 
     private changed(): void {
@@ -209,6 +231,11 @@ export class JuelWordArtEditor extends LitElement {
                     v => this.set({ secondOutline: v })) : nothing}
                 ${this.finish('gradient', 'Blend into a second colour', r.gradient ? { colour: r.gradient.to, angle: r.gradient.angle } : undefined,
                     { colour: '#ffffff', angle: 90 }, v => this.set({ gradient: v ? { to: v.colour, angle: v.angle } : undefined }))}
+                <div class="row picture-fill">
+                    ${r.picture ? html`<img class="picture-thumb" alt="" src=${r.picture.href}>` : nothing}
+                    <button type="button" id="picture" @click=${this.requestPicture}>${r.picture ? 'Change the picture…' : 'Fill with a picture…'}</button>
+                    ${r.picture ? html`<button type="button" id="picture-off" @click=${this.takePictureAway}>Take the picture away</button>` : nothing}
+                </div>
                 ${this.finish('stripes', 'Stripes', r.stripes, { colour: '#ffffff', width: 0.05, angle: 0 }, v => this.set({ stripes: v }))}
                 ${this.finish('glow', 'Glow', r.glow, { colour: '#ffd54f', size: 0.05 }, v => this.set({ glow: v }))}
                 ${this.finish('edge', '3D edge', r.edge, { colour: '#555555', depth: 0.08, angle: 45 }, v => this.set({ edge: v }))}
