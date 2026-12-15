@@ -137,22 +137,37 @@ export function pathContours(d: string): Contour[] {
 
 /** The words laid out as outlines in picture units, y down: each line under the last, centred on the widest. */
 export function layoutWords(lines: string[], font: WordArtFont): Contour[] {
+    return layoutLetters(lines, font).flatMap(l => l.contours);
+}
+
+/** One letter as laid out (WA7b): its outlines, and the word it is in, counted from 0 across every line. */
+export interface WordArtLetter { contours: Contour[]; word: number }
+
+/**
+ * The words laid out letter by letter (as {@link layoutWords}, which is all their outlines together): a glyph with no
+ * outline (a space) ends a word, and so does a line's end. Letters with no outline aren't listed.
+ */
+export function layoutLetters(lines: string[], font: WordArtFont): WordArtLetter[] {
     const scale = EmSize / font.unitsPerEm;
     const lineHeight = (font.ascender - font.descender) * scale;
+    let word = 0, inWord = false;
     const laid = lines.map(line => {
         let x = 0;
-        const contours: Contour[] = [];
+        const letters: WordArtLetter[] = [];
         for (const glyph of font.shape(line)) {
             const ox = x + (glyph.dx ?? 0), oy = glyph.dy ?? 0;
-            for (const c of pathContours(glyph.path)) contours.push(c.map(([px, py]) => [(ox + px) * scale + 0, -(oy + py) * scale + 0]));
+            const contours = pathContours(glyph.path).map(c => c.map(([px, py]) => [(ox + px) * scale + 0, -(oy + py) * scale + 0] as Point));
+            if (contours.length) { letters.push({ contours, word }); inWord = true; }
+            else if (inWord) { word++; inWord = false; }
             x += glyph.advance;
         }
-        return { contours, width: x * scale };
+        if (inWord) { word++; inWord = false; }
+        return { letters, width: x * scale };
     });
     const widest = Math.max(0, ...laid.map(l => l.width));
     return laid.flatMap((l, n) => {
         const shift = (widest - l.width) / 2, down = n * lineHeight;
-        return l.contours.map(c => c.map(([x, y]) => [x + shift, y + down] as Point));
+        return l.letters.map(letter => ({ ...letter, contours: letter.contours.map(c => c.map(([x, y]) => [x + shift, y + down] as Point)) }));
     });
 }
 
@@ -277,11 +292,24 @@ function shortHash(text: string): string {
     return (h >>> 0).toString(36);
 }
 
-/** The Word art as an SVG picture: the outlines as one path, the words as its title, the recipe in its metadata. */
+/**
+ * The Word art as an SVG picture: the words as its title, the recipe in its metadata, and each letter's outline its
+ * own path in `<defs>`, marked `data-word` (from 0). Every layer (glow, shadow, 3D edge, outlines, the letters, a picture,
+ * stripes) is a `<g>` of one `<use>` per letter, marked `data-letter` (from 0, line by line), so a presentation can
+ * bring the letters or words in one at a time (WA7b) with their shadow and glow; the layers stay back to front across
+ * the whole word, so a shadow never falls on the letter before it. With no finish and no outline it is one `<g>` of
+ * the letters' paths.
+ */
 export function renderWordArt(recipe: WordArtRecipe, font: WordArtFont): string {
-    const contours = bendContours(layoutWords(recipe.lines, font), recipe.shape, recipe.amount)
-        .map(c => simplifyContour(c, EmSize * Tolerance))
-        .filter(c => c.length >= 3);
+    const laid = layoutLetters(recipe.lines, font);
+    // Bent as one (a shape follows the whole words), then shared out again: bending keeps the outlines in order.
+    const bent = bendContours(laid.flatMap(l => l.contours), recipe.shape, recipe.amount);
+    let next = 0;
+    const letters = laid.map(l => ({
+        word: l.word,
+        contours: bent.slice(next, next += l.contours.length).map(c => simplifyContour(c, EmSize * Tolerance)).filter(c => c.length >= 3),
+    })).filter(l => l.contours.length > 0);
+    const contours = letters.flatMap(l => l.contours);
     const stroke = recipe.outline && recipe.outline.width > 0 ? recipe.outline.width * EmSize : 0;
     const second = recipe.secondOutline && recipe.secondOutline.width > 0 ? recipe.secondOutline.width * EmSize : 0;
     // The outermost line's full width (half of it shows outside the letters).
@@ -298,7 +326,9 @@ export function renderWordArt(recipe: WordArtRecipe, font: WordArtFont): string 
     const x = box.x0 - pad + Math.min(0, sx - soft, ex), y = box.y0 - pad + Math.min(0, sy - soft, ey);
     const right = box.x1 + pad + Math.max(0, sx + soft, ex), bottom = box.y1 + pad + Math.max(0, sy + soft, ey);
     const w = right - x, h = bottom - y;
-    const d = contours.map(c => `M${c.map(([px, py]) => `${round(px)} ${round(py)}`).join('L')}Z`).join('');
+    const paths = letters.map(l => l.contours.map(c => `M${c.map(([px, py]) => `${round(px)} ${round(py)}`).join('L')}Z`).join(''));
+    const d = paths.join('');
+    const word = (n: number) => `data-word="${letters[n].word}"`;
     const words = recipe.lines.join(' ');
     const picture = recipe.picture?.href ? recipe.picture : undefined;
     // A picture fill is saved once, in its <image>; the recipe says where.
@@ -306,20 +336,26 @@ export function renderWordArt(recipe: WordArtRecipe, font: WordArtFont): string 
     const head = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${round(x)} ${round(y)} ${round(w)} ${round(h)}" width="${round(w)}" height="${round(h)}" role="img">`
         + `<title>${escapeXml(words)}</title>`
         + `<metadata><word-art xmlns="${WordArtNamespace}">${escapeXml(JSON.stringify(saved))}</word-art></metadata>`;
-    const outline = stroke ? ` stroke="${escapeXml(recipe.outline!.colour)}" stroke-width="${round(stroke)}" stroke-linejoin="round" paint-order="stroke"` : '';
     const stripe = recipe.stripes && recipe.stripes.width > 0 ? recipe.stripes.width * EmSize : 0;
-    if (!second && !glow && !shadow && !recipe.gradient && !stripe && !picture && !depth) return `${head}<path d="${d}" fill="${escapeXml(recipe.fill)}" fill-rule="nonzero"${outline}/></svg>`;
+    if (!stroke && !second && !glow && !shadow && !recipe.gradient && !stripe && !picture && !depth)
+        return `${head}<g fill="${escapeXml(recipe.fill)}" fill-rule="nonzero">${paths.map((p, n) => `<path data-letter="${n}" ${word(n)} d="${p}"/>`).join('')}</g></svg>`;
 
-    // With finishes: the outline is drawn once in <defs>, and each layer (back to front: glow, shadow, 3D edge, second
-    // outline, the letters, a picture, stripes) is a <use> of it. Shapes only, no filters, so print keeps them sharp (WA0).
+    // Otherwise each letter's outline is drawn once in <defs>, and each layer (back to front: glow, shadow, 3D edge,
+    // second outline, outline, the letters, a picture, stripes) is a <g> of a <use> per letter. Shapes only, no
+    // filters, so print keeps them sharp (WA0).
     const id = `word-art-${shortHash(d + JSON.stringify(recipe))}`;
+    // A <use> says its letter; its word is on the letter's outline in <defs> (one place, not every layer).
+    const refs = paths.map((_, n) => `<use href="#${id}-${n}" data-letter="${n}"/>`).join('');
+    const layer = (attributes: string) => `<g${attributes}>${refs}</g>`;
     const use = (paint: string, width: number, extra = '') =>
-        `<use href="#${id}" fill="${paint}" stroke="${paint}" stroke-width="${round(width)}" stroke-linejoin="round"${extra}/>`;
-    let defs = `<path id="${id}" d="${d}" fill-rule="nonzero"/>`, fill = escapeXml(recipe.fill), layers = '';
+        layer(` fill="${paint}" stroke="${paint}" stroke-width="${round(width)}" stroke-linejoin="round"${extra}`);
+    let defs = paths.map((p, n) => `<path id="${id}-${n}" ${word(n)} d="${p}" fill-rule="nonzero"/>`).join(''), fill = escapeXml(recipe.fill), layers = '';
     if (recipe.gradient) {
+        // In the picture's own units across the letters' box (each letter is its own shape: the box's units would
+        // start the blend again on every letter).
         const t = (recipe.gradient.angle || 0) * Math.PI / 180, c = Math.cos(t) / 2, s = Math.sin(t) / 2;
-        const num = (n: number) => String(Math.round(n * 1000) / 1000).replace(/^-0$/, '0');
-        defs += `<linearGradient id="${id}-fill" x1="${num(0.5 - c)}" y1="${num(0.5 - s)}" x2="${num(0.5 + c)}" y2="${num(0.5 + s)}">`
+        const bw = box.x1 - box.x0, bh = box.y1 - box.y0, cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2;
+        defs += `<linearGradient id="${id}-fill" gradientUnits="userSpaceOnUse" x1="${round(cx - c * bw)}" y1="${round(cy - s * bh)}" x2="${round(cx + c * bw)}" y2="${round(cy + s * bh)}">`
             + `<stop offset="0" stop-color="${fill}"/><stop offset="1" stop-color="${escapeXml(recipe.gradient.to)}"/></linearGradient>`;
         fill = `url(#${id}-fill)`;
     }
@@ -345,20 +381,23 @@ export function renderWordArt(recipe: WordArtRecipe, font: WordArtFont): string 
         for (let k = steps; k >= 1; k--) layers += use(escapeXml(recipe.edge!.colour), outer, at(ex * k / steps, ey * k / steps));
     }
     if (second) layers += use(escapeXml(recipe.secondOutline!.colour), outer);
-    layers += `<use href="#${id}" fill="${fill}"${outline}/>`;
+    // The outline under every letter, then the letters over it: as one path's stroke under its fill, even where two
+    // letters touch.
+    if (stroke) layers += use(escapeXml(recipe.outline!.colour), stroke);
+    layers += layer(` fill="${fill}"`);
     if (picture) {
         // The picture covers the letters' box (cropped to keep its shape), as a layer over the fill.
         // The pattern's content is placed from its tile's corner, so the image sits at 0 0 (not at the box's corner).
         const bx = round(box.x0), by = round(box.y0), bw = round(box.x1 - box.x0), bh = round(box.y1 - box.y0);
         defs += `<pattern id="${id}-picture" patternUnits="userSpaceOnUse" x="${bx}" y="${by}" width="${bw}" height="${bh}">`
             + `<image id="${id}-picture-image" href="${escapeXml(picture.href)}" x="0" y="0" width="${bw}" height="${bh}" preserveAspectRatio="xMidYMid slice"/></pattern>`;
-        layers += `<use href="#${id}" fill="url(#${id}-picture)"/>`;
+        layers += layer(` fill="url(#${id}-picture)"`);
     }
     if (stripe) {
         // A layer of stripes on the letters (over a gradient too): a pattern of one stripe and one gap, turned.
         defs += `<pattern id="${id}-stripes" patternUnits="userSpaceOnUse" width="${round(2 * stripe)}" height="${round(2 * stripe)}"`
             + ` patternTransform="rotate(${round(recipe.stripes!.angle || 0)})"><rect width="${round(stripe)}" height="${round(2 * stripe)}" fill="${escapeXml(recipe.stripes!.colour)}"/></pattern>`;
-        layers += `<use href="#${id}" fill="url(#${id}-stripes)"/>`;
+        layers += layer(` fill="url(#${id}-stripes)"`);
     }
     return `${head}<defs>${defs}</defs>${layers}</svg>`;
 }
