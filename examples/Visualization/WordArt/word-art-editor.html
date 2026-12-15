@@ -27,6 +27,11 @@
         customElements.whenDefined('juel-word-art-editor').then(() => {
             const editor = document.getElementById('editor');
             editor.fonts = ['Boxes', 'No outlines'];
+            // `?grouped`: the host's grouped, searchable list (a juel-select's data), as the Jollify app gives it.
+            if (location.search.includes('grouped')) editor.fontItems = [
+                { text: 'Plain', children: [{ text: 'Boxes', value: 'Boxes', style: 'font-family: sans-serif' }] },
+                { text: 'Script', children: [{ text: 'No outlines', value: 'No outlines', style: 'font-family: cursive' }] },
+            ];
             editor.fontFor = family => family === 'Boxes' ? boxFont : null;
             editor.addEventListener('word-art-change', e => {
                 const r = e.detail.recipe;

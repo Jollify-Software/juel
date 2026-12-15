@@ -144,3 +144,27 @@ test('word art editor: a picture fill comes from the host\'s chooser, changes, a
     expect(await page.evaluate(() => (document.getElementById('editor') as any).recipe.picture)).toBeUndefined();
     await expect(editor.locator('.preview svg image')).toHaveCount(0);
 });
+
+test('word art editor: the host\'s grouped font list chooses a font by typing (WA3)', async ({ page }) => {
+    // CONTROL=1: the plain list (no `?grouped`), which has no field to type a search in: the test must fail.
+    await page.goto(page_ + (process.env.CONTROL ? '' : '?grouped'));
+    await page.waitForFunction(() => (window as any).exampleReady);
+    const editor = page.locator('#editor');
+    await expect(editor.locator('.preview svg')).toHaveCount(1);
+    const list = editor.locator('juel-select.font-list');
+    await expect(list).toHaveCount(1);
+    await expect(editor.locator('select#font')).toHaveCount(0);
+    // Tab from the words to the list's field, type part of a name, Enter.
+    await editor.getByLabel('Words').focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('outl');
+    await page.keyboard.press('Enter');
+    await expect(editor.locator('.preview')).toContainText("This font can't be used for Word art");
+    await expect.poll(() => page.evaluate(() => (document.getElementById('editor') as any).recipe.font)).toBe('No outlines');
+    // Back to the first, the same way: the picture returns.
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('box');
+    await page.keyboard.press('Enter');
+    await expect(editor.locator('.preview svg')).toHaveCount(1);
+    await expect.poll(() => page.evaluate(() => (document.getElementById('editor') as any).recipe.font)).toBe('Boxes');
+});
