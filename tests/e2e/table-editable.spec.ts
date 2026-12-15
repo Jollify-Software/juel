@@ -181,3 +181,44 @@ test.describe('editable table with a picture column', () => {
         expect(await focusedIn(page)).toEqual([2, 3]);
     });
 });
+
+// Lists for websites (L2): rows reorder by their grip (drag) or Alt+Up / Alt+Down; the headings never move.
+// Control: CONTROL=1 also disables #people's grips and swallows Alt+arrows: each of these FAILs (the rows stay put).
+test.describe('editable table: moving rows', () => {
+    test.beforeEach(async ({ page }) => {
+        await page.setViewportSize({ width: 900, height: 800 });
+        if (process.env.CONTROL) await page.locator('#people').evaluate((t: any) => {
+            t.shadowRoot.addEventListener('keydown', (e: KeyboardEvent) => { if (e.altKey) e.stopImmediatePropagation(); }, true);
+            t.shadowRoot.addEventListener('pointerdown', (e: Event) => e.stopImmediatePropagation(), true);
+        });
+        await page.locator('#people').evaluate((t: any) => { t.value = [...t.value, ['Mr Ravi Patel', 'Year 3', 'New this term.', '']]; return t.updateComplete; });
+    });
+
+    test('dragging a row by its grip moves it', async ({ page }) => {
+        const grip = page.locator('#people').locator('button.move-row').nth(2);
+        // mouse.move doesn't scroll: bring the whole table into view first (CI's fonts put it lower than a desk's).
+        await page.setViewportSize({ width: 900, height: 1400 });
+        await page.locator('#people').evaluate(el => el.scrollIntoView({ block: 'start' }));
+        await expect(grip).toHaveAttribute('aria-label', /^Drag to move this row/);
+        const from = (await grip.boundingBox())!;
+        const target = (await person(page, 1, 0).boundingBox())!;
+        await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(from.x + from.width / 2, target.y + 4, { steps: 5 });
+        await page.mouse.up();
+        expect((await people(page)).map((r: string[]) => r[0])).toEqual(['Name', 'Mr Ravi Patel', 'Ms Amara Okafor', 'Mr Tom Hughes']);
+    });
+
+    test('Alt+Up and Alt+Down move the row and the cursor with it', async ({ page }) => {
+        await person(page, 1, 1).click();
+        await page.keyboard.press('Alt+ArrowDown');
+        expect((await people(page)).map((r: string[]) => r[0])).toEqual(['Name', 'Mr Tom Hughes', 'Ms Amara Okafor', 'Mr Ravi Patel']);
+        expect(await focusedIn(page)).toEqual([2, 1]);
+        await page.keyboard.press('Alt+ArrowDown');
+        await page.keyboard.press('Alt+ArrowDown'); // already last: stays
+        expect((await people(page)).map((r: string[]) => r[0])).toEqual(['Name', 'Mr Tom Hughes', 'Mr Ravi Patel', 'Ms Amara Okafor']);
+        await page.keyboard.press('Alt+ArrowUp');
+        expect((await people(page)).map((r: string[]) => r[0])).toEqual(['Name', 'Mr Tom Hughes', 'Ms Amara Okafor', 'Mr Ravi Patel']);
+        expect(await focusedIn(page)).toEqual([2, 1]);
+    });
+});

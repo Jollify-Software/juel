@@ -1,4 +1,4 @@
-import { addColumn, addRow, isCellBlock, normaliseGrid, pasteCells, readTsv, removeColumn, removeRow, setCell } from '../../src/Data/Table/editTable';
+import { addColumn, addRow, isCellBlock, normaliseGrid, pasteCells, readTsv, moveRow, removeColumn, removeRow, setCell } from '../../src/Data/Table/editTable';
 
 const grid = () => [['Quarter', 'Sales'], ['Q1', '12'], ['Q2', '18']];
 
@@ -23,6 +23,17 @@ describe('editable juel-table model', () => {
         expect(addRow(grid(), 0)[0]).toEqual(['Quarter', 'Sales']);
         expect(addColumn(grid())).toEqual([['Quarter', 'Sales', ''], ['Q1', '12', ''], ['Q2', '18', '']]);
         expect(addColumn(grid(), 1)[0]).toEqual(['Quarter', '', 'Sales']);
+    });
+
+    it('moves a body row up or down, never the headings', () => {
+        const three = [['Name'], ['Amara'], ['Tom'], ['Ravi']];
+        expect(moveRow(three, 3, 1)).toEqual([['Name'], ['Ravi'], ['Amara'], ['Tom']]);
+        expect(moveRow(three, 1, 2)).toEqual([['Name'], ['Tom'], ['Amara'], ['Ravi']]);
+        expect(moveRow(three, 2, 9)).toEqual([['Name'], ['Amara'], ['Ravi'], ['Tom']]);
+        expect(moveRow(three, 2, 0)).toEqual([['Name'], ['Tom'], ['Amara'], ['Ravi']]);
+        expect(moveRow(three, 0, 2)).toEqual(three);
+        expect(moveRow(three, 2, 2)).toBe(three);
+        expect(three).toEqual([['Name'], ['Amara'], ['Tom'], ['Ravi']]);
     });
 
     it('removes rows and columns, never the header, the last body row or the last column', () => {

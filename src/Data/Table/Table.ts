@@ -5,7 +5,7 @@ import { live } from 'lit/directives/live.js';
 import { lucideIcon } from '../../_Modules/Icons/Lucide';
 import { TableEvents } from './TableEvents';
 import { CellCompare, SortDirection, sortRows } from './sortRows';
-import { TableGrid, addColumn, addRow, isCellBlock, normaliseGrid, pasteCells, readTsv, removeColumn, removeRow, setCell } from './editTable';
+import { TableGrid, addColumn, addRow, isCellBlock, moveRow, normaliseGrid, pasteCells, readTsv, removeColumn, removeRow, setCell } from './editTable';
 
 export enum SelectionMode {
   None = 'none',
@@ -48,6 +48,9 @@ export enum SelectionMode {
  * `picture-requested` `{ row, column, value }`; the page opens its own picker and answers with
  * `setCellValue(row, column, path)`. Headings stay text; Tab and the arrow keys move through a picture cell
  * as through an empty one.
+ *
+ * Reorder (with `editable`): each body row has a grip to drag it to another place (a mouse, pen or finger), and
+ * Alt+Up / Alt+Down in one of its cells move it one place, the cursor going with it. The headings never move.
  */
 /** A Lucide glyph on one of the editable table's add and remove buttons. */
 const toolIcon = (glyph: string) => html`<span class="tool-icon" aria-hidden="true" style=${`--icon: url("${lucideIcon(glyph)}")`}></span>`;
@@ -72,7 +75,37 @@ export class JuelTable extends LitElement {
     addRow: 'Add a row', addColumn: 'Add a column', removeRow: 'Remove this row', removeColumn: 'Remove this column',
     heading: (column: number) => `Column ${column + 1} heading`, cell: (row: number, column: number) => `Row ${row}, column ${column + 1}`,
     choosePicture: 'Choose a picture', changePicture: 'Change the picture',
+    moveRow: 'Drag to move this row (or Alt+Up and Alt+Down in one of its cells)',
   };
+
+  /** A row being dragged by its handle: the grid row it came from and the one it would land on. */
+  @state() private dragging: { from: number; over: number } | null = null;
+
+  /** The body row (a grid row, ≥ 1) under `y` on screen, by the rows' boxes; above them all is row 1, below them the last. */
+  private rowAt(y: number): number {
+    const rows = Array.from(this.renderRoot.querySelectorAll<HTMLTableRowElement>('table.editable tbody tr'));
+    const index = rows.findIndex(r => y < r.getBoundingClientRect().bottom);
+    return (index < 0 ? rows.length - 1 : index) + 1;
+  }
+
+  private onHandleDown(row: number, event: PointerEvent) {
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+    this.dragging = { from: row, over: row };
+  }
+
+  private onHandleMove(event: PointerEvent) {
+    if (!this.dragging) return;
+    const over = this.rowAt(event.clientY);
+    if (over !== this.dragging.over) this.dragging = { ...this.dragging, over };
+  }
+
+  private onHandleUp(event: PointerEvent) {
+    const drag = this.dragging;
+    if (!drag) return;
+    this.dragging = null;
+    if (event.type === 'pointerup' && drag.over !== drag.from) this.commitGrid(moveRow(this.grid, drag.from, drag.over));
+  }
   /** Which editable columns hold a picture rather than text (see the class notes); null: every column is text. */
   @property({ attribute: false }) cellKind: ((column: number, heading: string) => 'text' | 'picture') | null = null;
   /** A picture cell's value as an image address for its thumbnail; null (or no function): no thumbnail. */
@@ -305,6 +338,13 @@ export class JuelTable extends LitElement {
     const atStart = !text || (input.selectionStart === 0 && input.selectionEnd === 0);
     const atEnd = !text || (input.selectionStart === input.value.length && input.selectionEnd === input.value.length);
     const move = (r: number, c: number) => { event.preventDefault(); this.focusCell(r, c); };
+    // Alt+Up / Alt+Down move the whole body row (the keyboard's way to drag its handle); the cursor goes with it.
+    if (event.altKey && row > 0 && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+      event.preventDefault();
+      const to = row + (event.key === 'ArrowUp' ? -1 : 1);
+      if (to >= 1 && to <= last.row) this.commitGrid(moveRow(grid, row, to), { row: to, column });
+      return;
+    }
     switch (event.key) {
       case 'Tab':
         if (event.shiftKey) {
@@ -373,11 +413,14 @@ export class JuelTable extends LitElement {
           </tr>
         </thead>
         <tbody>
-          ${grid.slice(1).map((cells, i) => html`<tr>
+          ${grid.slice(1).map((cells, i) => html`<tr class=${this.dragging?.from === i + 1 ? 'dragged' : this.dragging?.over === i + 1 ? (this.dragging.over < this.dragging.from ? 'drop-above' : 'drop-below') : ''}>
             ${cells.map((_, column) => html`<td>
               <div class="cell-box">${column === 0 ? html`<slot name="row-${i}"></slot>` : ''}${body(i + 1, column, l.cell(i + 1, column))}</div>
             </td>`)}
-            <td class="tools"><button type="button" class="remove remove-row" tabindex="-1" title=${l.removeRow} aria-label="${l.removeRow} (${i + 1})"
+            <td class="tools"><button type="button" class="move-row" tabindex="-1" title=${l.moveRow} aria-label="${l.moveRow} (${i + 1})"
+              ?disabled=${grid.length <= 2}
+              @pointerdown=${(e: PointerEvent) => this.onHandleDown(i + 1, e)} @pointermove=${(e: PointerEvent) => this.onHandleMove(e)}
+              @pointerup=${(e: PointerEvent) => this.onHandleUp(e)} @pointercancel=${(e: PointerEvent) => this.onHandleUp(e)}>${toolIcon('lucide-grip-vertical')}</button><button type="button" class="remove remove-row" tabindex="-1" title=${l.removeRow} aria-label="${l.removeRow} (${i + 1})"
               ?disabled=${grid.length <= 2} @click=${() => this.commitGrid(removeRow(grid, i + 1))}>${toolIcon('lucide-trash-2')}</button></td>
           </tr>`)}
         </tbody>
@@ -530,8 +573,21 @@ export class JuelTable extends LitElement {
     /* On a touch screen (a coarse pointer) the add and remove buttons and each cell are 44 px targets (WCAG 2.5.5, as
        juel-menu-item's rows); a mouse keeps the compact table. With no hover there, a row's remove button shows while
        one of its cells has focus (the :focus-within rule above). */
+    /* Reorder: a grip on each body row, dragged by a mouse, pen or finger (pointer events, so touch works); the
+       row being moved fades and a line shows where it will land. */
+    button.move-row {
+      font: inherit; line-height: 1; cursor: grab; touch-action: none; border: 0; background: none; color: var(--juel-text-muted, #777);
+      min-width: 1.6em; min-height: 1.6em; padding: 0 2px; border-radius: var(--juel-radius-sm, 4px);
+    }
+    button.move-row:hover { background: var(--juel-hover, #f0f0f0); }
+    button.move-row:disabled { display: none; }
+    button.move-row .tool-icon { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; background: currentColor;
+      -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+    tr.dragged { opacity: 0.5; }
+    tr.drop-above td:not(.tools) { box-shadow: inset 0 3px 0 var(--juel-accent, #007bff); }
+    tr.drop-below td:not(.tools) { box-shadow: inset 0 -3px 0 var(--juel-accent, #007bff); }
     @media (pointer: coarse) {
-      button.add, button.remove { min-width: 44px; min-height: 44px; }
+      button.add, button.remove, button.move-row { min-width: 44px; min-height: 44px; }
       .cell-input { min-height: 44px; }
     }
     td.empty {
