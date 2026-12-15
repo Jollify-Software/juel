@@ -71,6 +71,12 @@ export class JuelWordArtEditor extends LitElement {
 
     /** The font families to offer, as the font lists name them. */
     @property({ attribute: false }) fonts: string[] = [];
+    /**
+     * The font list as a `juel-select`'s data instead (grouped by `children`, each item's `style` drawing it in itself,
+     * searchable), as the host's other font lists are: each item's `value` is a family name. Used in place of `fonts`'
+     * plain list when given; `fonts` should still list the families, the first being the one a new Word art starts in.
+     */
+    @property({ attribute: false }) fontItems: unknown[] | null = null;
     /** Gives a family's outlines. Without it, or without the font, the picture waits. */
     @property({ attribute: false }) fontFor: WordArtFontSource | null = null;
     /** The Word art being made. Set it to open one (`readWordArt` of a saved picture). */
@@ -180,10 +186,13 @@ export class JuelWordArtEditor extends LitElement {
                         @input=${(e: Event) => this.set({ lines: (e.target as HTMLTextAreaElement).value.split('\n') })}></textarea>
                 </div>
                 <div>
-                    <label for="font">Font</label>
+                    ${this.fontItems ? html`<juel-select class="font-list" label="Font" enable-search style-field="style"
+                            .data=${this.fontItems} .value=${r.font || null}
+                            @value-changed=${(e: Event) => { e.stopPropagation(); const v = (e as CustomEvent<{ value: unknown }>).detail.value; if (typeof v === 'string' && v) this.set({ font: v }); }}></juel-select>`
+                    : html`<label for="font">Font</label>
                     <select id="font" @change=${(e: Event) => this.set({ font: (e.target as HTMLSelectElement).value })}>
                         ${this.fonts.map(f => html`<option .value=${f} ?selected=${f === r.font}>${f}</option>`)}
-                    </select>
+                    </select>`}
                 </div>
                 <div>
                     <span class="group-label" id="shape-label">Shape</span>
