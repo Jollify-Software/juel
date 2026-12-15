@@ -113,3 +113,34 @@ test('word art editor: a font with no outlines says so; opening a saved one show
     });
     expect(small).toBe(0);
 });
+
+test('word art editor: a picture fill comes from the host\'s chooser, changes, and goes again (WA3)', async ({ page }) => {
+    // CONTROL=1: the page leaves the request unanswered, so the letters never get the picture and this fails.
+    await page.goto(page_ + (process.env.CONTROL ? '?nopicture' : ''));
+    await page.waitForFunction(() => (window as any).exampleReady);
+    const editor = page.locator('#editor');
+    await expect(editor.locator('.preview svg')).toHaveCount(1);
+    const fill = editor.getByRole('button', { name: 'Fill with a picture…' });
+    await fill.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#log')).toHaveAttribute('data-asked', 'new');
+    await expect(editor.getByRole('button', { name: 'Change the picture…' })).toBeVisible();
+    const made = await page.evaluate(() => {
+        const e = document.getElementById('editor') as any;
+        return { recipe: e.recipe, svg: e.svg as string, read: (window as any).juel.wordArt.readWordArt(e.svg) };
+    });
+    expect(made.recipe.picture.href).toMatch(/^data:image\/svg\+xml,/);
+    // The picture is in the Word art once, in its <image>, and reading it back gives the same recipe.
+    expect(made.svg.split('<image').length - 1).toBe(1);
+    expect(made.read).toEqual(made.recipe);
+    await expect(editor.locator('.preview svg image')).toHaveCount(1);
+    // Change: the host is told which picture is there now.
+    await editor.getByRole('button', { name: 'Change the picture…' }).click();
+    await expect(page.locator('#log')).toHaveAttribute('data-asked', 'change');
+    // Take it away: the letters are their colour again, and the keyboard stays on the fill button.
+    await editor.getByRole('button', { name: 'Take the picture away' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(fill).toBeFocused();
+    expect(await page.evaluate(() => (document.getElementById('editor') as any).recipe.picture)).toBeUndefined();
+    await expect(editor.locator('.preview svg image')).toHaveCount(0);
+});
