@@ -116,6 +116,26 @@ test('coach mode rings each target and waits for the person', async ({ page }) =
     await expect(page.locator('#chosen')).toHaveText('words');
 });
 
+test('coach mode: a drag of a draggable row (HTML drag-and-drop) counts when the person drops it', async ({ page }) => {
+    // The browser's own drag sends pointercancel, never pointerup: coach must see the drag end instead.
+    await open(page);
+    await page.evaluate(() => (window as any).juel.demo.coach([
+        { drag: '#rows li:nth-child(3)', to: '#rows li:nth-child(1)', say: 'Drag a row to the top of the list.' },
+        { say: 'Well done.' },
+    ]));
+    await expect(page.locator('juel-ghost').locator('.ring')).toBeVisible();
+    await expect(page.locator('juel-demo-bar')).toContainText('1 of 2');
+    await page.locator('#rows').scrollIntoViewIfNeeded();
+    const from = (await page.locator('#rows li:nth-child(3)').boundingBox())!;
+    const to = (await page.locator('#rows li:nth-child(1)').boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height * 0.3, { steps: 10 });
+    await page.mouse.up();
+    await expect(page.locator('#rows')).toHaveAttribute('data-order', 'cab');
+    await expect(page.locator('juel-demo-bar')).toContainText('2 of 2');
+});
+
 test('coach mode: Show me plays the step with the hand, then goes on', async ({ page }) => {
     await open(page);
     await page.evaluate(() => (window as any).juel.demo.coach([{ click: '#done', say: 'Press Done.' }, { say: 'Well done.' }], { speed: 4 }));

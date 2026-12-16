@@ -854,6 +854,7 @@ export class DemoRun {
             this.setCaps(step.keys?.caps ?? []);
             let ringed: Element | null = null;
             let downAt: { el: Element; x: number; y: number } | null = null;
+            let dragging = false;
             const target = () => this.local(step.target);
             let remote = this.remoteOf(step.target);
             let watching: string | null = null;
@@ -879,6 +880,10 @@ export class DemoRun {
                             if (p.isTrusted && downAt && Math.hypot(p.screenX - downAt.x, p.screenY - downAt.y) > 10) finish("done");
                             downAt = null;
                         });
+                        // HTML drag-and-drop (a draggable row): once the browser's own drag starts it sends pointercancel,
+                        // never pointerup, so the drag is done when the drag that started on the target ends.
+                        this.listen(win, "dragstart", e => { if (e.isTrusted && isIn(e, target())) dragging = true; });
+                        this.listen(win, "dragend", e => { if (e.isTrusted && dragging) finish("done"); dragging = false; });
                     }
                     if (step.action === "key") this.listen(win, "keydown", e => {
                         const k = e as KeyboardEvent, c = step.keys!;
