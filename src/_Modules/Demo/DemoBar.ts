@@ -78,13 +78,51 @@ export class JuelDemoBar extends LitElement {
         this.raise();
     }
 
-    /** Puts the bar on top again (see JuelGhost.raise). */
+    /** The dialog the bar was moved into, and its close listener. */
+    private homedIn: { dialog: HTMLDialogElement; onClose: () => void } | null = null;
+
+    /** Puts the bar on top again (see JuelGhost.raise), in the open modal dialog if there is one (see rehome). */
     public raise() {
-        if (!this.isConnected || !this.hasAttribute('popover')) return;
+        if (!this.hasAttribute('popover')) return;
+        if (this.rehome()) return; // connectedCallback raised it in its new place
+        if (!this.isConnected) return;
         try {
             if (this.matches(':popover-open')) this.hidePopover();
             this.showPopover();
         } catch { /* not in the document yet */ }
+    }
+
+    /**
+     * While a modal dialog is open, everything outside it is inert, a popover shown after it too: the bar would
+     * show over the dialog but its buttons couldn't be pressed. So the bar goes inside that dialog while it's open,
+     * and back to the body when it closes. Only a bar the runner put in the body moves. True if it moved (and was
+     * raised there by connectedCallback).
+     */
+    public rehome(): boolean {
+        if (!this.hasAttribute('popover') || (this.parentElement !== document.body && !this.homedIn)) return false;
+        const modal = topModal();
+        const home: Element = modal ?? document.body;
+        if (this.parentElement === home && this.isConnected) return false;
+        this.unhome();
+        if (modal) {
+            const onClose = () => { if (this.homedIn?.dialog === modal) this.rehome(); };
+            modal.addEventListener('close', onClose);
+            this.homedIn = { dialog: modal, onClose };
+        }
+        home.append(this); // connectedCallback raises it
+        return true;
+    }
+
+    private unhome() {
+        if (!this.homedIn) return;
+        this.homedIn.dialog.removeEventListener('close', this.homedIn.onClose);
+        this.homedIn = null;
+    }
+
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        // Removed for good (the demo ended), not moved: forget the dialog.
+        queueMicrotask(() => { if (!this.isConnected) this.unhome(); });
     }
 
     private act(action: DemoControl) {
@@ -131,6 +169,19 @@ export class JuelDemoBar extends LitElement {
             <juel-button type="plain" class="stop" glyph="lucide-x" button-label="Stop" title="Stop (Esc)" @click=${() => this.act('stop')}></juel-button>
         </div>`;
     }
+}
+
+/** The open modal dialog, if any (in the page or any open shadow root): the last one found, nested ones last. */
+function topModal(): HTMLDialogElement | null {
+    let found: HTMLDialogElement | null = null;
+    const walk = (root: Document | ShadowRoot) => {
+        for (const el of Array.from(root.querySelectorAll('*'))) {
+            if (el instanceof HTMLDialogElement && el.open && el.matches(':modal')) found = el;
+            if (el.shadowRoot) walk(el.shadowRoot);
+        }
+    };
+    try { walk(document); } catch { /* :modal unsupported: leave the bar where it is */ return null; }
+    return found;
 }
 
 declare global {

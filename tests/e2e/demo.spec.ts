@@ -220,3 +220,35 @@ test('a drag whose captured handle is re-rendered mid-drag still releases at the
     expect((await ends(page))[0]).toMatchObject({ result: 'finished' });
     expect(await page.evaluate(() => (window as any).capUps)).toBe(1);
 });
+
+test('coach mode: while a modal dialog is open the bar\'s buttons still take clicks (it moves into the dialog)', async ({ page }) => {
+    // A modal dialog makes everything outside it inert, a popover shown after it too: Next would show but not press.
+    await open(page);
+    await page.evaluate(() => {
+        const host = document.createElement('div');
+        host.id = 'dlg-host';
+        document.body.append(host);
+        const root = host.attachShadow({ mode: 'open' });
+        root.innerHTML = '<dialog><p>A dialog</p></dialog>';
+        const open = document.createElement('button');
+        open.id = 'open-dlg';
+        open.textContent = 'Open the dialog';
+        open.addEventListener('click', () => root.querySelector('dialog')!.showModal());
+        document.body.prepend(open);
+    });
+    await page.evaluate(() => (window as any).juel.demo.coach([
+        { click: '#open-dlg', say: 'Open the dialog.' },
+        { say: 'Read the dialog.' },
+        { say: 'Well done.' },
+    ]));
+    await page.locator('#open-dlg').click();
+    await expect(page.locator('juel-demo-bar')).toContainText('2 of 3');
+    await page.locator('juel-demo-bar .next').click({ timeout: 5000 });
+    await expect(page.locator('juel-demo-bar')).toContainText('3 of 3');
+    // The dialog closes: the bar goes back to the body and still works.
+    await page.evaluate(() => document.getElementById('dlg-host')!.shadowRoot!.querySelector('dialog')!.close());
+    await expect.poll(() => page.evaluate(() => document.querySelector('juel-demo-bar')?.parentElement === document.body)).toBe(true);
+    await page.locator('juel-demo-bar .next').click({ timeout: 5000 });
+    await expect.poll(async () => (await ends(page)).length).toBe(1);
+    expect((await ends(page))[0]).toMatchObject({ result: 'finished' });
+});
