@@ -242,6 +242,28 @@ test('coach mode: a ring under the bar\'s place at the bottom moves the bar to t
     await expect(page.locator('juel-demo-bar')).not.toHaveAttribute('top', '');
 });
 
+test('coach mode: a drag on a same-origin frame counts when the person drags in it (her pointer is in the frame\'s window)', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => (window as any).juel.demo.coach([
+        { drag: '#slide', at: { x: 0.2, y: 0.85 }, to: { dx: 80, dy: 0 }, say: 'Drag in the slide.' },
+        { say: 'Well done.' },
+    ]));
+    await expect(page.locator('juel-demo-bar')).toContainText('1 of 2');
+    await page.locator('#slide').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+    const box = (await page.locator('#slide').boundingBox())!;
+    const x = box.x + box.width * 0.2, y = box.y + box.height * 0.85;
+    // A click (no movement) isn't a drag.
+    await page.mouse.click(x, y);
+    await page.waitForTimeout(300);
+    await expect(page.locator('juel-demo-bar')).toContainText('1 of 2');
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 80, y, { steps: 10 });
+    await page.mouse.up();
+    await expect(page.locator('juel-demo-bar')).toContainText('2 of 2');
+});
+
 test('coach mode: a key step "?" counts when the person presses it with Shift held, as a keyboard sends it', async ({ page }) => {
     await open(page);
     await page.evaluate(() => (window as any).juel.demo.coach([{ key: '?', say: 'Press ?' }, { say: 'Well done.' }]));
