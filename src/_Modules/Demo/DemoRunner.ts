@@ -902,8 +902,11 @@ export class DemoRun {
                 tell(remote.frame, { juelDemo: "watch", id: watching, selector: remote.selector, kind: step.action });
             }
             let measuring = false;
+            let ticks = 0;
             const poll = setInterval(() => {
                 if (this.stopping || this.restarting) { finish("next"); return; }
+                // A modal dialog opened mid-step (by the click that ended the last one) makes the bar inert: move it in.
+                if (++ticks % 3 === 0 && this.bar?.rehome()) this.ghost.raise();
                 if (step.check?.()) { finish("done"); return; }
                 if (remote) {
                     // The page may swap its frame for a new one mid-step (a preview rebuilt after the last step's change):
