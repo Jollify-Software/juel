@@ -898,7 +898,11 @@ export class DemoRun {
                     }
                     if (step.action === "key") this.listen(win, "keydown", e => {
                         const k = e as KeyboardEvent, c = step.keys!;
-                        if (k.isTrusted && k.key.toLowerCase() === c.key.toLowerCase() && k.ctrlKey === c.ctrlKey && k.shiftKey === c.shiftKey && k.altKey === c.altKey && k.metaKey === c.metaKey) finish("done");
+                        // A typed sign ("?", "!", "@") already says whether Shift was down, and which signs need it
+                        // differs by keyboard ("?" is Shift+/ on a UK one), so Shift isn't compared unless the script
+                        // names it. Letters, and named keys (Enter, Arrows), still compare it.
+                        const sign = c.key.length === 1 && !/[a-z0-9 ]/i.test(c.key) && !c.shiftKey;
+                        if (k.isTrusted && k.key.toLowerCase() === c.key.toLowerCase() && k.ctrlKey === c.ctrlKey && (sign || k.shiftKey === c.shiftKey) && k.altKey === c.altKey && k.metaKey === c.metaKey) finish("done");
                     });
                 }
             };
