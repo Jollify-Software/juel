@@ -942,6 +942,10 @@ export class DemoRun {
                 if (el !== ringed) {
                     ringed = el;
                     listenAll(el);
+                    // A new target under a scrolling panel's fold: scroll it into sight once, as the hand does in play
+                    // mode, or the ring sits on whatever covers it and the person can't click it. Only once, so she can
+                    // scroll away herself.
+                    if (el) bringIntoView(el);
                 }
                 this.place(el);
             }, 120);
