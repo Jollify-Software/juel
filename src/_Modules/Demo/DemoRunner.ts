@@ -855,7 +855,7 @@ export class DemoRun {
             let ringed: Element | null = null;
             let downAt: { el: Element; x: number; y: number } | null = null;
             const target = () => this.local(step.target);
-            const remote = this.remoteOf(step.target);
+            let remote = this.remoteOf(step.target);
             let watching: string | null = null;
             const onWatch = (e: MessageEvent) => { if (watching && e.data?.juelDemoEvent === watching) finish("done"); };
             const isIn = (e: Event, el: Element | null) => !!el && e.composedPath().includes(el);
@@ -898,6 +898,16 @@ export class DemoRun {
                 if (this.stopping || this.restarting) { finish("next"); return; }
                 if (step.check?.()) { finish("done"); return; }
                 if (remote) {
+                    // The page may swap its frame for a new one mid-step (a preview rebuilt after the last step's change):
+                    // look the target up again, and move the watch to the new frame, or the person is left with no ring.
+                    const now = this.remoteOf(step.target);
+                    if (now && (now.frame !== remote.frame || now.selector !== remote.selector)) {
+                        if (watching) {
+                            tell(remote.frame, { juelDemo: "unwatch", id: watching });
+                            tell(now.frame, { juelDemo: "watch", id: watching, selector: now.selector, kind: step.action });
+                        }
+                        remote = now;
+                    }
                     if (measuring) return;
                     measuring = true;
                     void findRemote(remote).then(found => {
