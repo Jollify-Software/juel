@@ -881,8 +881,11 @@ export class DemoRun {
                             downAt = null;
                         });
                         // HTML drag-and-drop (a draggable row): once the browser's own drag starts it sends pointercancel,
-                        // never pointerup, so the drag is done when the drag that started on the target ends.
+                        // never pointerup, so the drag is done when the drag that started on the target is dropped or
+                        // ends. Both: a page that re-renders on drop can remove the dragged element, and then its
+                        // dragend never reaches the window.
                         this.listen(win, "dragstart", e => { if (e.isTrusted && isIn(e, target())) dragging = true; });
+                        this.listen(win, "drop", e => { if (e.isTrusted && dragging) finish("done"); });
                         this.listen(win, "dragend", e => { if (e.isTrusted && dragging) finish("done"); dragging = false; });
                     }
                     if (step.action === "key") this.listen(win, "keydown", e => {
