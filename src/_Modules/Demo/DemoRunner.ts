@@ -78,6 +78,24 @@ const frame = () => new Promise<void>(r => {
     const t = setTimeout(() => { cancelAnimationFrame(id); r(); }, 40);
 });
 
+/**
+ * The windows of the same-origin frames at or in `el` (an iframe, or one in its own children or shadow root, as
+ * juel-frame's): a person's pointer over them lands there, not in the page's window. A cross-origin or sandboxed frame
+ * can't be read and is left out (its agent watches it).
+ */
+function framesIn(el: Element | null): Window[] {
+    if (!el) return [];
+    const frames = el.localName === "iframe" ? [el] : [...el.querySelectorAll("iframe"), ...(el.shadowRoot?.querySelectorAll("iframe") ?? [])];
+    const wins: Window[] = [];
+    for (const f of frames) {
+        try {
+            const w = (f as HTMLIFrameElement).contentWindow;
+            if (w && w.document) wins.push(w);
+        } catch { /* not same-origin */ }
+    }
+    return wins;
+}
+
 /** Where a step acts: an element of the page, or something in a sandboxed frame (and where it was last seen). */
 type Spot = Element | { remote: RemoteTarget; rect: PageRect };
 
@@ -903,6 +921,19 @@ export class DemoRun {
                         // names it. Letters, and named keys (Enter, Arrows), still compare it.
                         const sign = c.key.length === 1 && !/[a-z0-9 ]/i.test(c.key) && !c.shiftKey;
                         if (k.isTrusted && k.key.toLowerCase() === c.key.toLowerCase() && k.ctrlKey === c.ctrlKey && (sign || k.shiftKey === c.shiftKey) && k.altKey === c.altKey && k.metaKey === c.metaKey) finish("done");
+                    });
+                }
+                // A drag on a same-origin frame (a 3D scene, say): her pointer lands in the frame's own window, which
+                // the page's never hears, so listen there too. Anything she presses in it is in the target.
+                if (step.action === "drag") for (const win of framesIn(el)) {
+                    this.listen(win, "pointerdown", e => {
+                        const p = e as PointerEvent;
+                        if (p.isTrusted && target()) downAt = { el: target()!, x: p.screenX, y: p.screenY };
+                    });
+                    this.listen(win, "pointerup", e => {
+                        const p = e as PointerEvent;
+                        if (p.isTrusted && downAt && Math.hypot(p.screenX - downAt.x, p.screenY - downAt.y) > 10) finish("done");
+                        downAt = null;
                     });
                 }
             };
