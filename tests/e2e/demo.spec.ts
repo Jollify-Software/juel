@@ -218,6 +218,30 @@ test('coach mode: a target below a scrolling box\'s fold is scrolled into sight,
     await expect(page.locator('juel-demo-bar')).toContainText('2 of 2');
 });
 
+test('coach mode: a ring under the bar\'s place at the bottom moves the bar to the top, so the person can click it', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const b = document.createElement('button');
+        b.id = 'foot-target';
+        b.textContent = 'In the footer';
+        b.style.cssText = 'position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 5';
+        document.body.append(b);
+    });
+    await page.evaluate(() => (window as any).juel.demo.coach([{ click: '#foot-target', say: 'Press it.' }, { say: 'Well done.' }]));
+    await expect(page.locator('juel-ghost').locator('.ring')).toBeVisible();
+    await expect(page.locator('juel-demo-bar')).toHaveAttribute('top', '');
+    const hit = await page.evaluate(() => {
+        const r = document.getElementById('foot-target')!.getBoundingClientRect();
+        return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.id;
+    });
+    expect(hit).toBe('foot-target');
+    const b = (await page.locator('#foot-target').boundingBox())!;
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    await expect(page.locator('juel-demo-bar')).toContainText('2 of 2');
+    // A reading step has no ring: the bar goes back to the bottom.
+    await expect(page.locator('juel-demo-bar')).not.toHaveAttribute('top', '');
+});
+
 test('a drag whose captured handle is re-rendered mid-drag still releases at the window (a drag cover comes off)', async ({ page }) => {
     await open(page);
     await page.evaluate(() => {

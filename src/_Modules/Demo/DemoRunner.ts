@@ -819,7 +819,15 @@ export class DemoRun {
             const r = isNode(el) ? pageRect(el as Element) : el as PageRect;
             this.ghost.moveTo({ x: r.left + Math.min(r.width, 40), y: r.top + r.height - 30 });
             this.ghost.ring(r);
+            // A ring under the bar's place at the bottom (the page's footer, say): the bar goes to the top so the
+            // person can click what's ringed. Measured against the bottom place, not where the bar is, so it doesn't flap.
+            if (this.bar) {
+                const b = this.bar.getBoundingClientRect(), w = window.innerWidth, h = window.innerHeight;
+                const bandTop = h - 16 - b.height, left = (w - b.width) / 2;
+                this.bar.top = r.top < h - 16 && r.top + r.height > bandTop && r.left < left + b.width && r.left + r.width > left;
+            }
         } else {
+            if (this.bar) this.bar.top = false;
             this.ghost.moveTo({ x: Math.max(16, window.innerWidth / 2 - 150), y: window.innerHeight - 190 });
             this.ghost.ring(null);
         }

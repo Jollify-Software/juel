@@ -19,6 +19,8 @@ export class JuelDemoBar extends LitElement {
     @property({ type: Number }) count = 0;
     @property({ type: Boolean, reflect: true }) paused = false;
     @property({ type: Boolean, reflect: true }) coach = false;
+    /** At the top of the window, not the bottom: coach's ring is under the bar's own place (see DemoRunner.place). */
+    @property({ type: Boolean, reflect: true }) top = false;
     @property({ type: Number }) speed = 1;
     /** Coach mode: the step is one to read, so Next goes on (not Skip). */
     @property({ type: Boolean, attribute: 'reading' }) reading = false;
@@ -50,6 +52,7 @@ export class JuelDemoBar extends LitElement {
             z-index: 2147483647;
         }
         :host(:not([popover])), :host(:popover-open) { display: block; }
+        :host([top]) { inset: 16px auto auto 50%; }
         :host(.hit-through) { pointer-events: none; }
         .bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
         .what { display: flex; flex-direction: column; margin-inline-end: 6px; min-width: 0; }
