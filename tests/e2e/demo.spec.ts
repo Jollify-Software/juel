@@ -194,6 +194,30 @@ test('a target below a scrolling box\'s fold (still in the window) is scrolled i
     expect(await page.evaluate(() => document.getElementById('fold-box')!.scrollTop)).toBeGreaterThan(0);
 });
 
+test('coach mode: a target below a scrolling box\'s fold is scrolled into sight, so the person can click it', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const box = document.createElement('div');
+        box.id = 'fold-box';
+        box.style.cssText = 'position: fixed; top: 10px; left: 10px; width: 200px; height: 80px; overflow: auto; background: #eee; z-index: 5';
+        box.innerHTML = '<div style="height: 120px"></div><button id="fold-target">Below the fold</button><div style="height: 40px"></div>';
+        document.body.append(box);
+    });
+    // The button is inside the window (top ~130 px) but under the box's fold (the box ends at 90 px).
+    await page.evaluate(() => (window as any).juel.demo.coach([{ click: '#fold-target', say: 'Press it.' }, { say: 'Well done.' }]));
+    await expect(page.locator('juel-ghost').locator('.ring')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.getElementById('fold-box')!.scrollTop)).toBeGreaterThan(0);
+    // What's under the button's middle is the button itself now, so a real click there reaches it.
+    const hit = await page.evaluate(() => {
+        const r = document.getElementById('fold-target')!.getBoundingClientRect();
+        return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.id;
+    });
+    expect(hit).toBe('fold-target');
+    const b = (await page.locator('#fold-target').boundingBox())!;
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    await expect(page.locator('juel-demo-bar')).toContainText('2 of 2');
+});
+
 test('a drag whose captured handle is re-rendered mid-drag still releases at the window (a drag cover comes off)', async ({ page }) => {
     await open(page);
     await page.evaluate(() => {
