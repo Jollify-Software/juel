@@ -242,6 +242,20 @@ test('coach mode: a ring under the bar\'s place at the bottom moves the bar to t
     await expect(page.locator('juel-demo-bar')).not.toHaveAttribute('top', '');
 });
 
+test('coach mode: a key step "?" counts when the person presses it with Shift held, as a keyboard sends it', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => (window as any).juel.demo.coach([{ key: '?', say: 'Press ?' }, { say: 'Well done.' }]));
+    await expect(page.locator('juel-demo-bar')).toContainText('1 of 2');
+    // Another key doesn't count; nor does "/" with Shift up.
+    await page.keyboard.press('/');
+    await page.waitForTimeout(300);
+    await expect(page.locator('juel-demo-bar')).toContainText('1 of 2');
+    await page.keyboard.down('Shift');
+    await page.keyboard.press('?');
+    await page.keyboard.up('Shift');
+    await expect(page.locator('juel-demo-bar')).toContainText('2 of 2');
+});
+
 test('a drag whose captured handle is re-rendered mid-drag still releases at the window (a drag cover comes off)', async ({ page }) => {
     await open(page);
     await page.evaluate(() => {
