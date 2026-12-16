@@ -99,7 +99,9 @@ export class JuelDemoBar extends LitElement {
      * raised there by connectedCallback).
      */
     public rehome(): boolean {
-        if (!this.hasAttribute('popover') || (this.parentElement !== document.body && !this.homedIn)) return false;
+        // In the body, or still in the dialog it was moved into (open, closed, or taken out of the page with it).
+        const ours = this.parentElement === document.body || (!!this.homedIn && this.parentElement === this.homedIn.dialog);
+        if (!this.hasAttribute('popover') || !ours) return false;
         const modal = topModal();
         const home: Element = modal ?? document.body;
         if (this.parentElement === home && this.isConnected) return false;
@@ -121,8 +123,8 @@ export class JuelDemoBar extends LitElement {
 
     disconnectedCallback() {
         super.disconnectedCallback();
-        // Removed for good (the demo ended), not moved: forget the dialog.
-        queueMicrotask(() => { if (!this.isConnected) this.unhome(); });
+        // Removed for good (the demo ended: no parent), not moved or taken out with its dialog: forget the dialog.
+        queueMicrotask(() => { if (!this.parentElement) this.unhome(); });
     }
 
     private act(action: DemoControl) {

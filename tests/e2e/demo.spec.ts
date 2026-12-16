@@ -240,14 +240,22 @@ test('coach mode: while a modal dialog is open the bar\'s buttons still take cli
         { click: '#open-dlg', say: 'Open the dialog.' },
         { say: 'Read the dialog.' },
         { say: 'Well done.' },
+        { say: 'One more.' },
     ]));
     await page.locator('#open-dlg').click();
-    await expect(page.locator('juel-demo-bar')).toContainText('2 of 3');
+    await expect(page.locator('juel-demo-bar')).toContainText('2 of 4');
     await page.locator('juel-demo-bar .next').click({ timeout: 5000 });
-    await expect(page.locator('juel-demo-bar')).toContainText('3 of 3');
+    await expect(page.locator('juel-demo-bar')).toContainText('3 of 4');
     // The dialog closes: the bar goes back to the body and still works.
     await page.evaluate(() => document.getElementById('dlg-host')!.shadowRoot!.querySelector('dialog')!.close());
     await expect.poll(() => page.evaluate(() => document.querySelector('juel-demo-bar')?.parentElement === document.body)).toBe(true);
+    // A dialog opened again, then taken out of the page with the bar in it (no close event): the bar comes back.
+    await page.evaluate(() => document.getElementById('dlg-host')!.shadowRoot!.querySelector('dialog')!.showModal());
+    await expect.poll(() => page.evaluate(() => document.querySelector('juel-demo-bar')?.parentElement !== document.body)).toBe(true);
+    await page.evaluate(() => document.getElementById('dlg-host')!.remove());
+    await expect.poll(() => page.evaluate(() => document.querySelector('juel-demo-bar')?.parentElement === document.body)).toBe(true);
+    await page.locator('juel-demo-bar .next').click({ timeout: 5000 });
+    await expect(page.locator('juel-demo-bar')).toContainText('4 of 4');
     await page.locator('juel-demo-bar .next').click({ timeout: 5000 });
     await expect.poll(async () => (await ends(page)).length).toBe(1);
     expect((await ends(page))[0]).toMatchObject({ result: 'finished' });
