@@ -38,10 +38,10 @@ jobs:
 
       # `npm run build` uses cmd's `del`; call Parcel directly instead.
       - name: Build
-        run: npx parcel build juel.ts --target default && npm run build:agent
+        run: npx parcel build juel.ts --target default && npm run build:agent && npm run build:site && npm run build:elements
 
       - name: Check the bundles exist
-        run: test -s dist/juel.js && test -s dist/demo-agent.js
+        run: test -s dist/juel.js && test -s dist/demo-agent.js && test -s dist/juel-site.js && test -s dist/site/elements.json
 
       - name: Unit tests
         run: npx jest
