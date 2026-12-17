@@ -5,6 +5,7 @@ dist/*
 !dist/juel.js
 !dist/juel-site.js
 !dist/juel-site.json
+!dist/site/
 
 test-results
 playwright-report

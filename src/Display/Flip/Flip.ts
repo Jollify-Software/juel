@@ -21,19 +21,25 @@ export class JuelFlip extends JuelComponent {
       this.trigger = "click";
     }
 
+    /** The listeners init() added last time, taken off before it adds them again (jQuery's .off() did this). */
+    private listening?: AbortController;
+
     init() {
-        const container = $(this.shadowRoot.getElementById('container')).off();
+        // Plain DOM, not jQuery: a website's own file for this element (dist/site/flip.js) has no jQuery.
+        const container = this.shadowRoot.getElementById('container');
         const el = this.shadowRoot.getElementById('inner');
+        this.listening?.abort();
+        this.listening = new AbortController();
+        const { signal } = this.listening;
         if (this.vertical) {
             el.classList.add("vertical");
         }
 
         if (this.trigger === "hover") {
-            container
-                .on("mouseenter", () => el.classList.add("flip"))
-                .on("mouseleave", () => el.classList.remove("flip"));
+            container.addEventListener("mouseenter", () => el.classList.add("flip"), { signal });
+            container.addEventListener("mouseleave", () => el.classList.remove("flip"), { signal });
         } else {
-            container.on("click", () => el.classList.toggle("flip"));
+            container.addEventListener("click", () => el.classList.toggle("flip"), { signal });
         }
     }
 

@@ -1,0 +1,51 @@
+{
+ "folder": "site",
+ "files": {
+  "accordion.js": [
+   "juel-accordion",
+   "juel-accordion-section"
+  ],
+  "chart.js": [
+   "juel-chart",
+   "juel-chart-series"
+  ],
+  "code.js": [
+   "juel-code-highlight"
+  ],
+  "contents.js": [
+   "juel-contents"
+  ],
+  "dialog.js": [
+   "juel-dialog",
+   "juel-dialog-manager"
+  ],
+  "flip.js": [
+   "juel-flip"
+  ],
+  "math.js": [
+   "juel-math"
+  ],
+  "media.js": [
+   "juel-media"
+  ],
+  "music.js": [
+   "juel-music"
+  ],
+  "particles.js": [
+   "juel-particles"
+  ],
+  "quiz.js": [
+   "juel-button",
+   "juel-modal",
+   "juel-quiz"
+  ],
+  "shape.js": [
+   "juel-shape"
+  ],
+  "tabs.js": [
+   "juel-button",
+   "juel-tab",
+   "juel-tabs"
+  ]
+ }
+}

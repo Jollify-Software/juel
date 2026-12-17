@@ -23,21 +23,20 @@ export class ShapeTemplateService {
                 this.mainTemplateReady.then(svg => {
                     let name = template.getAttribute("name");
                     if (name) {
-                    let $svg = $(svg);
-                    var slot = $svg.find(`.${name}`);
-                    if (slot.length > 0) {
-                        let namedNode = template.content.cloneNode(true);
-                        let children = $(namedNode).find("svg").children();
-                        let bbox = (slot[0] as any as SVGGElement).getBBox()
+                    // Plain DOM, not jQuery: a website's own file for this element (dist/site/shape.js) has no jQuery.
+                    const slot = svg.querySelector(`.${CSS.escape(name)}`) as SVGGElement | null;
+                    if (slot) {
+                        let namedNode = template.content.cloneNode(true) as DocumentFragment;
+                        let children = [...(namedNode.querySelector("svg")?.children ?? [])];
+                        let bbox = slot.getBBox()
                         let w = bbox.width;
                         let h = bbox.height;
 
-                        slot.empty();
+                        slot.replaceChildren();
                         for (let el of children) {
-                            slot[0].append(el);
+                            slot.append(el);
                         }
-                        let newBbox = (slot[0] as any as SVGGElement).getBBox()
-                        let newClientBbox = (slot[0] as any as SVGGElement).getBoundingClientRect()
+                        let newBbox = slot.getBBox()
                         let wScale = w / newBbox.width;
                         let hScale = h / newBbox.height;
                         let scale = Math.min(wScale, hScale);
@@ -48,23 +47,20 @@ export class ShapeTemplateService {
                         var y = bbox.y;// (bbox.height) /2
 
                         // TODO: Aspect ratio
-                        slot.attr({
-                            'transform': `translate(${x}, ${y}) scale(${scale}, ${scale})`
-                        });
+                        slot.setAttribute('transform', `translate(${x}, ${y}) scale(${scale}, ${scale})`);
                     }
                     }
                 });
             } else { // Main template
-                let node = template.content.cloneNode(true);
-            let $node = $(node);
-            let textEl = $node.find('.text');
+                let node = template.content.cloneNode(true) as DocumentFragment;
+            let textEl = node.querySelector('.text');
 
             let slot = this.element.shadowRoot.querySelector("slot");
             let textNodes = getSlottedTextNodes(slot);
             let textContent = getSingleTextContent(textNodes);
             // If the element has textContent and the main template has a text placeholder
-            if (textContent && textEl.length > 0) {
-                let parts = textEl.children();
+            if (textContent && textEl) {
+                let parts = [...textEl.children];
                 let partCount = parts.length;
                 let splity = textContent.trim().split(' ');
                 for (let part of parts) {

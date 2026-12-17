@@ -23,6 +23,25 @@ and none of Juel's shared styles. `dist/juel-site.json` lists the elements it de
 (`tools/site-manifest.mjs` follows `juel-site.ts`'s imports). Jollify exports a website with it when every `juel-*`
 element on its pages is in that list, and with no Juel at all on a page that uses none.
 
+### `dist/site/`: one file per element a website can hold
+
+`npm run build:elements` builds each `site-elements/<name>.ts` into `dist/site/<name>.js` on its own: maths, music,
+shapes, quizzes, particles, accordion, tabs, dialogs, media, flip, contents, code highlighting and charts (from about
+22 kB for flip to 440 kB for music; code highlighting is about 1 MB because highlight.js brings every language).
+`dist/site/elements.json` says which elements each file defines. Jollify gives a page only the files for the elements
+on it, and a package carries only the files its pages use, instead of all of `juel.js` (QUESTIONS §103 Q4). A page
+with any other element still gets `juel.js`.
+
+- They are classic scripts, not modules, so a website opened from a folder on disk still works.
+- Each file is whole: it carries its own Lit, and a page can load several. Two files can define the same element
+  (quizzes and tabs both bring `<juel-button>`). Each file, and `juel-site.js`, starts with a guard that skips a
+  definition the page already has, rather than throwing.
+- None uses `window.juel` or jQuery. `juel-flip`, `juel-shape`'s templates and `juel-code-highlight` were moved off
+  jQuery for this.
+- To add an element, add `site-elements/<name>.ts` (it imports the element's source) and a page for it in
+  `tests/e2e/site-elements.spec.ts`. That spec runs each file on its element's example page in place of `juel.js`,
+  and every file together on one page.
+
 # Global JavaScript API
 
 Loading `juel.js` exposes a global `window.juel` object, in addition to the custom elements. This is a public API surface — external code calls into it directly (e.g. the Blazor bindings project talks to Juel through this via JS interop), so its shape should be treated as a compatibility contract, not internal detail.

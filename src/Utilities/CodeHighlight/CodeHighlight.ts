@@ -28,8 +28,12 @@ export class JuelCodeHighlight extends JuelComponent {
 
     async loadScript() {
         if (!document.head.querySelector(`#${JuelCodeHighlight.StyleId}`)) {
-            let style = $(`<link id="${JuelCodeHighlight.StyleId}" rel="stylesheet" href="${JuelCodeHighlight.StyleUrl}${this.theme}.min.css">`)
-            document.head.append(style[0]);
+            // Plain DOM, not jQuery: a website's own file for this element (dist/site/code.js) has no jQuery.
+            const style = document.createElement('link');
+            style.id = JuelCodeHighlight.StyleId;
+            style.rel = 'stylesheet';
+            style.href = `${JuelCodeHighlight.StyleUrl}${this.theme}.min.css`;
+            document.head.append(style);
         }
         if(!('hljs' in window)) {
             //await import(JuelCodeHighlight.ScriptUrl);
