@@ -14,3 +14,4 @@ import './Pdf/Pdf';
 import './Paged/Paged';
 import './Math/Math';
 import './Music/Music';
+import './ImageMap/ImageMap';

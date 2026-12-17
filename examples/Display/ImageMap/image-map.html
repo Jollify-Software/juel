@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Image map — Juel Examples</title>
+    <!-- Only the small bundle (dist/site/image-map.js: the map, its hotspots and the guide with plain buttons), as a help site loads it. -->
+    <script src="../../../dist/site/image-map.js"></script>
+    <link rel="stylesheet" href="../../_Shared/examples.css" />
+    <style>
+        body { max-width: 960px; margin: 0 auto; padding: 16px; font-family: system-ui, sans-serif; }
+        juel-image-map { border: 1px solid #d9dbe0; border-radius: 8px; overflow: visible; margin: 12px 0 24px; }
+        .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    </style>
+</head>
+<body>
+    <header class="example-header">
+        <h1>Image map</h1>
+        <p><code>&lt;juel-image-map&gt;</code> is a picture with <code>&lt;juel-hotspot&gt;</code>s on it, placed in the picture's own pixels.
+            Each hotspot is a button or a link with a name: point at it or Tab to it to see its label. <code>outlines</code> shows them all;
+            <code>active</code> pulses one; <code>tour()</code> guides round them with juel's guide.</p>
+    </header>
+
+    <h2>A screen, with every part named</h2>
+    <div class="row"><button id="start-tour" type="button">Take the tour</button><label><input id="show-outlines" type="checkbox"> Show every part</label></div>
+    <juel-image-map id="screen" src="screen.svg" alt="A presentation screen: Outline, Designer, Style and Present" width="1600" height="1000">
+        <juel-hotspot name="outline" x="16" y="80" w="300" h="904" label="Outline">Every slide, in order. Click one to show it.</juel-hotspot>
+        <juel-hotspot name="designer" x="332" y="80" w="900" h="904" label="Designer">Your slide as people will see it. Click anything on it to choose it.</juel-hotspot>
+        <juel-hotspot name="style" x="1248" y="80" w="336" h="904" label="Style">How the thing you chose looks: colours, fonts and sizes.</juel-hotspot>
+        <juel-hotspot name="present" x="1400" y="12" w="168" h="40" label="Present" href="#presented">Shows the presentation full screen.</juel-hotspot>
+    </juel-image-map>
+
+    <h2>A step: press here</h2>
+    <juel-image-map id="step" src="screen.svg" alt="The slide's heading, to click" width="1600" height="1000">
+        <juel-hotspot x="600" y="390" w="260" h="70" label="The heading" active></juel-hotspot>
+    </juel-image-map>
+    <p id="pressed" aria-live="polite"></p>
+
+    <script>
+        const screen = document.getElementById('screen');
+        document.getElementById('start-tour').addEventListener('click', () => screen.tour());
+        document.getElementById('show-outlines').addEventListener('change', e => (screen.outlines = screen.numbered = e.target.checked));
+        document.getElementById('step').addEventListener('hotspot-activate', e => (document.getElementById('pressed').textContent = `Pressed: ${e.detail.label}`));
+    </script>
+</body>
+</html>

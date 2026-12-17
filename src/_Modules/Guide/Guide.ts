@@ -47,6 +47,13 @@ const styles = `
   .visual-guide-tooltip .guide-body > :last-child { margin-bottom: 0; }
   .visual-guide-tooltip .guide-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
   .visual-guide-tooltip .guide-buttons .guide-skip { margin-inline-start: auto; }
+  .visual-guide-tooltip button.guide-button {
+    font: inherit; font-weight: 600; min-height: 36px; padding: 6px 14px; cursor: pointer;
+    border-radius: var(--juel-radius, 6px); border: 1px solid var(--juel-primary, #F4803C);
+    background: var(--juel-primary, #F4803C); color: var(--juel-primary-text, #1f1300);
+  }
+  .visual-guide-tooltip button.guide-button.secondary { background: transparent; color: var(--juel-text, #1d1f23); border-color: var(--juel-border, #b9bec7); }
+  .visual-guide-tooltip button.guide-button:focus-visible { outline: 3px solid var(--juel-focus, #F4803C); outline-offset: 2px; }
   @keyframes visual-guide-pulse {
     0%   { box-shadow: 0 0 0 9999px rgba(0, 0, 0, .7), 0 0 0 2px #fff, 0 0 0 0 rgba(255, 255, 255, .5); }
     70%  { box-shadow: 0 0 0 9999px rgba(0, 0, 0, .7), 0 0 0 2px #fff, 0 0 0 12px rgba(255, 255, 255, 0); }
@@ -316,7 +323,20 @@ export class VisualGuide {
       return px;
     }
 
+    // A juel-button where the page has Juel's buttons; a plain <button> where it hasn't (a page that loads only a small
+    // Juel bundle, such as dist/site/image-map.js), styled by .guide-button and the same look tokens. Either answers
+    // a click and `button-clicked`, so callers and tests treat them alike.
     private createButton(label: string, type: string, renderStyle: string | null, klass: string, onClick: () => void): HTMLElement {
+      if (!customElements.get("juel-button")) {
+        const plain = document.createElement("button") as HTMLButtonElement & { label: string };
+        plain.type = "button";
+        plain.textContent = label;
+        plain.label = label;
+        plain.className = `${klass} guide-button ${type}${renderStyle ? ` ${renderStyle}` : ""}`;
+        plain.addEventListener("click", onClick);
+        plain.addEventListener("button-clicked", onClick);
+        return plain;
+      }
       const button = document.createElement("juel-button") as HTMLElement & { label: string; type: string };
       button.label = label;
       button.type = type;
@@ -415,7 +435,7 @@ export class VisualGuide {
     // Tab past the card's last button comes back to its first, and Shift+Tab the other way.
     private cycleFocus(e: KeyboardEvent): void {
       if (!this.tooltip) return;
-      const buttons = Array.from(this.tooltip.querySelectorAll<HTMLElement>("juel-button"));
+      const buttons = Array.from(this.tooltip.querySelectorAll<HTMLElement>("juel-button, button.guide-button"));
       if (buttons.length === 0) return;
       const path = e.composedPath();
       const at = buttons.findIndex(b => path.includes(b));
