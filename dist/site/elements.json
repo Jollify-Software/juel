@@ -22,6 +22,10 @@
   "flip.js": [
    "juel-flip"
   ],
+  "image-map.js": [
+   "juel-hotspot",
+   "juel-image-map"
+  ],
   "math.js": [
    "juel-math"
   ],

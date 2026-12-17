@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000">
+  <rect width="1600" height="1000" fill="#f4f5f7"/>
+  <rect width="1600" height="64" fill="#ffffff"/><text x="32" y="42" font-family="system-ui" font-size="26" fill="#1d1f23">My talk</text>
+  <rect x="1400" y="12" width="168" height="40" rx="8" fill="#F4803C"/><text x="1450" y="40" font-family="system-ui" font-size="22" fill="#fff">Present</text>
+  <rect x="16" y="80" width="300" height="904" rx="10" fill="#ffffff"/><text x="36" y="120" font-family="system-ui" font-size="22" fill="#5f6570">Outline</text>
+  <rect x="36" y="140" width="260" height="140" rx="6" fill="#e9edf5"/><rect x="36" y="300" width="260" height="140" rx="6" fill="#e9edf5"/>
+  <rect x="332" y="80" width="900" height="904" rx="10" fill="#ffffff"/><text x="352" y="120" font-family="system-ui" font-size="22" fill="#5f6570">Designer</text>
+  <rect x="392" y="200" width="780" height="440" fill="#fbfbfc" stroke="#d9dbe0"/><text x="620" y="440" font-family="system-ui" font-size="48" fill="#1d1f23">Our plan</text>
+  <rect x="1248" y="80" width="336" height="904" rx="10" fill="#ffffff"/><text x="1268" y="120" font-family="system-ui" font-size="22" fill="#5f6570">Style</text>
+</svg>

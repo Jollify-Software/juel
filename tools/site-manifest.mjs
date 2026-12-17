@@ -33,7 +33,7 @@ const Guard = '/* Juel site files: an element already defined by another Juel fi
 function guard(file) {
     if (!fs.existsSync(file)) return false;
     const text = fs.readFileSync(file, 'utf8');
-    if (!text.startsWith(Guard)) fs.writeFileSync(file, Guard + text);
+    if (!text.replace(/\r\n/g, '\n').startsWith(Guard)) fs.writeFileSync(file, Guard + text);
     return true;
 }
 
