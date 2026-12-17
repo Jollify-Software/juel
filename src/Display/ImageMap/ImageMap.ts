@@ -15,7 +15,8 @@
 // - map.tour(): juel's guide round the hotspots, in order: a spotlight on each and a card with its label and content.
 //   map.guideSteps() gives those steps, for a caller's own guide.
 // - Events: `hotspot-activate` { index, hotspot, label } when one is pressed (a link still goes where it points).
-// - Look: --juel-image-map-ring (colour), --juel-image-map-ring-width, --juel-image-map-label-bg / -text, --juel-radius.
+// - Look: --juel-image-map-ring (colour), --juel-image-map-ring-width, --juel-image-map-label-bg / -text,
+//   --juel-image-map-number-bg / -text (the numbers: dark on the ring's colour by default, for contrast), --juel-radius.
 //   With reduced motion the ring doesn't pulse.
 // Lit only, and the guide: dist/site/image-map.js is small enough for a help site.
 import { LitElement, PropertyValues, css, html, nothing } from "lit";
@@ -49,7 +50,7 @@ export class Hotspot extends LitElement {
         }
         .number {
             position: absolute; left: -12px; top: -12px; min-width: 24px; height: 24px; padding: 0 6px; box-sizing: border-box; border-radius: 12px;
-            display: none; place-items: center; background: var(--juel-image-map-ring, #F4803C); color: var(--juel-image-map-number-text, #fff);
+            display: none; place-items: center; background: var(--juel-image-map-number-bg, var(--juel-image-map-ring, #F4803C)); color: var(--juel-image-map-number-text, #1d1f23);
             font: 700 13px/1 var(--juel-font, system-ui, sans-serif); box-shadow: 0 0 0 2px #fff; pointer-events: none;
         }
         :host([numbered]) .number { display: grid; }
@@ -58,13 +59,15 @@ export class Hotspot extends LitElement {
             padding: 6px 10px; border-radius: var(--juel-radius-md, 8px); pointer-events: none;
             background: var(--juel-image-map-label-bg, #1d1f23); color: var(--juel-image-map-label-text, #fff);
             font: 600 13px/1.35 var(--juel-font, system-ui, sans-serif); box-shadow: 0 6px 18px rgba(0, 0, 0, .25);
-            opacity: 0; transform: translateY(-4px); transition: opacity .15s, transform .15s; visibility: hidden;
+            /* Hidden, it takes no room: a label past the picture's edge would widen a narrow page. */
+            display: none; opacity: 0; transform: translateY(-4px); transition: opacity .15s, transform .15s, display .15s allow-discrete;
         }
         :host([label-place=above]) .label { top: auto; bottom: calc(100% + 8px); transform: translateY(4px); }
         :host([label-align=end]) .label { left: auto; right: 0; }
         :host([label-place=inside]) .label { top: 10px; left: 10px; transform: translateY(4px); }
         :host([label-place=inside][label-align=end]) .label { left: auto; right: 10px; }
-        :host(:hover) .label, :host(:focus-within) .label { opacity: 1; transform: none; visibility: visible; }
+        :host(:hover) .label, :host(:focus-within) .label { display: block; opacity: 1; transform: none; }
+        @starting-style { :host(:hover) .label, :host(:focus-within) .label { opacity: 0; } }
         :host([no-label]) .label { display: none; }
         @media (prefers-reduced-motion: reduce) { :host([active]) .area { animation: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--juel-image-map-ring, #F4803C) 35%, transparent); } .label, .area { transition: none; } }
         @media print { .label { display: none; } }
@@ -104,11 +107,12 @@ export class Hotspot extends LitElement {
 
     render() {
         const label = this.label || `Place ${this.number || ""}`.trim();
-        const inner = html`<span class="number" aria-hidden="true">${this.number || nothing}</span>`;
+        // The number is beside the button, not in it: a button showing "3" but named "Files" is a mismatch for people
+        // who say a control's name to press it (WCAG 2.5.3).
         const area = this.href
-            ? html`<a class="area" part="area" href=${this.href} aria-label=${label} @click=${this.pressed}>${inner}</a>`
-            : html`<button class="area" part="area" type="button" aria-label=${label} @click=${this.pressed}>${inner}</button>`;
-        return html`${area}<span class="label" part="label" aria-hidden="true">${label}</span>`;
+            ? html`<a class="area" part="area" href=${this.href} aria-label=${label} @click=${this.pressed}></a>`
+            : html`<button class="area" part="area" type="button" aria-label=${label} @click=${this.pressed}></button>`;
+        return html`${area}<span class="number" part="number" aria-hidden="true">${this.number || nothing}</span><span class="label" part="label" aria-hidden="true">${label}</span>`;
     }
 }
 
