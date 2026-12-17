@@ -48,6 +48,18 @@ test('each hotspot is a named button or link; focus shows its label', async ({ p
     await expect(page.locator('#screen juel-hotspot[name=present]')).toHaveAttribute('label-align', 'end');
 });
 
+test('a hotspot shows nothing its name doesn\'t say, and a hidden label takes no room', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await open(page);
+    await page.locator('#show-outlines').check();
+    // Its button's only words are its name (its number is beside it: WCAG 2.5.3, label in name).
+    const texts = await page.locator('#screen juel-hotspot').evaluateAll(spots => spots.map(s => s.shadowRoot!.querySelector('.area')!.textContent!.trim()));
+    expect(texts.every(t => t === '')).toBe(true);
+    await expect(page.locator('#screen juel-hotspot[name=style] .number')).toBeVisible();
+    // No label, hidden until pointed at, widens the page.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
 test('pressing one says which; a link goes where it points', async ({ page }) => {
     await open(page);
     await page.getByRole('button', { name: 'The heading' }).click();
