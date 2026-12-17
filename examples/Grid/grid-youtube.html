@@ -3,7 +3,9 @@
         <script src="../../dist/juel.js"></script>
     </head>
     <body>
-    <juel-grid provider="youtube" method="playlist" key="AIzaSyDakXJXKLRN2yov5jeOCgG5-bG5jKMSt9U"
+    <!-- Put your own YouTube Data API key in key="…" (Google Cloud console ▸ APIs & Services ▸ Credentials), and
+         restrict it to your site. Never commit a real key to this public repo. -->
+    <juel-grid provider="youtube" method="playlist" key="YOUR-YOUTUBE-API-KEY"
         query="part=snippet,contentDetails;channelId=UC_x5XG1OV2P6uZZ5FSM9Ttw">
         <template>
             <!-- TODO: juel-youtube-playlistitem -->
