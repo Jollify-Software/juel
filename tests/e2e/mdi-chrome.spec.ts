@@ -182,3 +182,34 @@ test('the window buttons are at least 28 px square', async ({ page }) => {
         expect(h).toBeGreaterThanOrEqual(28);
     }
 });
+
+// Drag-to-dock lands on the pane under the pointer, however wide the dragged title bar is.
+const layout = (page: Page, id: string) => page.locator(`#${id}`).evaluate(mdi =>
+    [...mdi.shadowRoot!.querySelectorAll('.pane')].map(p => {
+        const tabs = [...p.querySelectorAll('juel-tab')].map(t => t.getAttribute('title'));
+        return tabs.length ? tabs : p.querySelector('.pane-title-text')!.textContent;
+    }));
+
+async function dragPane(page: Page, id: string, from: number, to: number, fraction: number) {
+    const title = (await page.locator(`#${id} >> .pane-title >> nth=${from}`).boundingBox())!;
+    const pane = (await page.locator(`#${id} >> .pane >> nth=${to}`).boundingBox())!;
+    await page.mouse.move(title.x + 12, title.y + title.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(title.x + 24, title.y + title.height / 2 + 6, { steps: 4 });
+    await page.mouse.move(pane.x + pane.width * fraction, pane.y + pane.height / 2, { steps: 20 });
+    await page.mouse.up();
+}
+
+test('drag-to-dock: the far edge of a pane puts the dragged one beside it', async ({ page }) => {
+    await open(page);
+    const [first, middle, last] = await layout(page, 'full');
+    await dragPane(page, 'full', 0, 2, 0.95);
+    await expect.poll(() => layout(page, 'full')).toEqual([middle, last, first]);
+});
+
+test('drag-to-dock: the middle of a pane makes tabs there, not in the pane beside it', async ({ page }) => {
+    await open(page);
+    const [first, middle, last] = await layout(page, 'full');
+    await dragPane(page, 'full', 2, 0, 0.5);
+    await expect.poll(() => layout(page, 'full')).toEqual([[first, last], middle]);
+});

@@ -854,7 +854,10 @@ export class JuelMdi extends LitElement {
             interact(pane).unset();
             interact(pane).dropzone({
                 accept: '.pane-title, .tab',
-                overlap: 0.25,
+                // The pane under the pointer, not the one the dragged title bar
+                // covers most: the bar is as wide as its own pane, so a wide one
+                // would reach past the pane aimed at, or miss a narrow one.
+                overlap: 'pointer',
                 ondragenter: (event) => (event.target as HTMLElement).classList.add('drop-target'),
                 ondragleave: (event) => (event.target as HTMLElement).classList.remove('drop-target'),
                 ondrop: (event) => {
