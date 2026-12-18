@@ -344,3 +344,22 @@ test('coach mode: while a modal dialog is open the bar\'s buttons still take cli
     await expect.poll(async () => (await ends(page)).length).toBe(1);
     expect((await ends(page))[0]).toMatchObject({ result: 'finished' });
 });
+
+test('choose reaches an item far down the submenu of a menu\'s last item, whose submenu shuts when the hand leaves it', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const menu = document.createElement('juel-menu');
+        menu.id = 'last';
+        menu.setAttribute('trigger', 'click');
+        menu.style.cssText = 'position: fixed; left: 40px; top: 20px; z-index: 5';
+        menu.innerHTML = '<juel-button slot="trigger" label="Insert"></juel-button><juel-menu-item value="slide" label="Slide"></juel-menu-item>'
+            + '<juel-menu-item label="Scene ▸">' + ['Basic', 'Beach', 'Garden', 'Classroom', 'Forest', 'Photo'].map(n => `<juel-menu-item value="${n}" label="${n}"></juel-menu-item>`).join('') + '</juel-menu-item>';
+        document.body.append(menu);
+        menu.addEventListener('menu-select', (e: any) => menu.dataset.chosen = e.detail.value);
+    });
+    // At its own speed, the hand is on the way for long enough to be seen leaving.
+    await page.evaluate(() => (window as any).juel.demo.play([{ choose: '#last', item: ['Scene', 'Photo'] }], { speed: 1 }));
+    await expect.poll(async () => (await ends(page)).length, { timeout: 20_000 }).toBe(1);
+    expect((await ends(page))[0]).toMatchObject({ result: 'finished' });
+    await expect(page.locator('#last')).toHaveAttribute('data-chosen', 'Photo');
+});
