@@ -1,6 +1,6 @@
 import { html, css } from "lit";
 import { customElement, query } from "lit/decorators.js";
-import { offset, flip, shift } from "@floating-ui/dom";
+import { offset, flip, shift, size } from "@floating-ui/dom";
 import { CollapsibleBase } from "../../_Base/CollapsibleBase";
 
 /** Detail of `menu-select`. */
@@ -22,7 +22,8 @@ export interface MenuSelectDetail {
  * Escape closes the menu and returns focus to the trigger.
  *
  * The content floats with `position: fixed`, so a scrolling or clipped
- * ancestor (a juel-mdi pane, say) doesn't cut it off.
+ * ancestor (a juel-mdi pane, say) doesn't cut it off. Where it has more
+ * items than fit in the window it scrolls; its submenus still open beside it.
  *
  * As a context menu: `openAt(x, y)` opens it at a point in the viewport
  * (e.g. a `contextmenu` event's `clientX`/`clientY`) instead of under its
@@ -76,6 +77,13 @@ export class JuelMenu extends CollapsibleBase {
 
     :host([collapse-mode="floating"]) [part="content"] {
       max-height: none;
+    }
+
+    /* Taller than the window (fitToWindow): it scrolls, and an item's submenu is placed on the window, as it would be cut off here. */
+    [part="content"][data-scrolls] {
+      overflow: hidden auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
     }
 
     :host([collapse-mode="push"]) [part="content"] {
@@ -140,9 +148,25 @@ export class JuelMenu extends CollapsibleBase {
     return {
       placement: this.placement,
       strategy: 'fixed',
-      middleware: [offset(4), flip(), shift({ padding: 4 })],
+      middleware: [offset(4), flip(), shift({ padding: 4 }), size({ padding: 4, apply: ({ availableHeight }) => this.fitToWindow(availableHeight) })],
     };
   }
+
+  /** A menu with more items than fit in the window's height scrolls: before, its last ones couldn't be reached with a mouse. */
+  private fitToWindow(room: number) {
+    const el = this.contentElement;
+    const scrolls = el.hasAttribute('data-scrolls');
+    // An open submenu counts in scrollHeight unless it's placed on the window, as it is in a menu that scrolls.
+    const height = scrolls ? el.scrollHeight + el.offsetHeight - el.clientHeight : el.offsetHeight;
+    const tooTall = height > Math.ceil(room);
+    if (tooTall !== scrolls) el.toggleAttribute('data-scrolls', tooTall);
+    el.style.maxHeight = tooTall ? `${Math.max(120, Math.floor(room))}px` : '';
+  }
+
+  /** The menu scrolled: an open submenu is beside where its item was, so it shuts. */
+  private onContentScroll = () => {
+    for (const item of this.querySelectorAll<HTMLElement & { open: boolean }>('juel-menu-item[open]')) item.open = false;
+  };
 
   /**
    * The menu's items, in order: juel-menu-items and elements with role="menuitem". Only the ones shown: a shut
@@ -271,7 +295,7 @@ export class JuelMenu extends CollapsibleBase {
       <div part="trigger" @keydown=${this.onTriggerKeydown}>
         <slot name="trigger"></slot>
       </div>
-      <div part="content" role="menu" @click=${this.onContentClick} @keydown=${this.onContentKeydown}>
+      <div part="content" role="menu" @click=${this.onContentClick} @keydown=${this.onContentKeydown} @scroll=${this.onContentScroll}>
         <slot></slot>
       </div>
     `;
