@@ -7,7 +7,8 @@ import { customElement, property } from 'lit/decorators.js';
  * over it, so a pointer the page moves itself, such as a demo's, opens it too). Focusable (role="menuitem"), and Enter or
  * Space activates it like a click. `value` is passed on in the menu's
  * `menu-select` event. A submenu opens to the item's right; where that would run off the window, to its left; where
- * neither fits (a phone), below the item, moved along to stay inside the window (`submenu-side`).
+ * neither fits (a phone), below the item, moved along to stay inside the window (`submenu-side`). In a menu that scrolls
+ * it's placed on the window, as the menu would cut it off.
  */
 @customElement('juel-menu-item')
 export class JuelMenuItem extends LitElement {
@@ -65,6 +66,13 @@ export class JuelMenuItem extends LitElement {
       top: 100%;
       left: var(--juel-submenu-shift, 0px);
     }
+    :host([submenu-side="window"]) .submenu {
+      position: fixed;
+      inset: 0 auto auto 0;
+      max-height: calc(100vh - 8px);
+      overflow: hidden auto;
+      box-sizing: border-box;
+    }
     :host(:hover) .submenu.has-children,
     :host([open]) .submenu.has-children {
       display: block;
@@ -107,6 +115,12 @@ export class JuelMenuItem extends LitElement {
     if (!sub) return;
     this.removeAttribute('submenu-side');
     this.style.removeProperty('--juel-submenu-shift');
+    sub.style.left = sub.style.top = '';
+    if (this.closest('juel-menu')?.shadowRoot?.querySelector('[part="content"][data-scrolls]')) {
+      this.setAttribute('submenu-side', 'window');
+      this.placeOnWindow(sub);
+      return;
+    }
     const width = sub.getBoundingClientRect().width;
     if (!width) return;
     const box = this.getBoundingClientRect();
@@ -119,6 +133,19 @@ export class JuelMenuItem extends LitElement {
     this.setAttribute('submenu-side', 'below');
     const shift = Math.max(4 - box.left, Math.min(0, right - (box.left + width)));
     if (shift) this.style.setProperty('--juel-submenu-shift', `${shift}px`);
+  }
+
+  /** The same places, in the window's own coordinates: right, left, else below, and up as far as it needs to fit. */
+  private placeOnWindow(sub: HTMLElement) {
+    const at = sub.getBoundingClientRect(), box = this.getBoundingClientRect();
+    if (!at.width) return;
+    const right = document.documentElement.clientWidth - 4, bottom = document.documentElement.clientHeight - 4;
+    const beside = box.right + at.width <= right ? box.right : box.left - at.width >= 4 ? box.left - at.width : null;
+    const left = beside ?? Math.max(4, Math.min(box.left, right - at.width));
+    const top = Math.max(4, Math.min(beside === null ? box.bottom : box.top, bottom - at.height));
+    // From where it is at 0,0: an ancestor with a transform moves what `fixed` measures from.
+    sub.style.left = `${left - at.left}px`;
+    sub.style.top = `${top - at.top}px`;
   }
 
   private onKeydown = (e: KeyboardEvent) => {

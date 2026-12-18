@@ -427,11 +427,17 @@ export class DemoRun {
             const found = await findRemote(spot.remote, true);
             await frame();
             const again = (await findRemote(spot.remote))?.rect ?? found?.rect ?? spot.rect;
-            return { x: again.left + again.width * at.x, y: again.top + again.height * at.y };
+            return this.seen({ x: again.left + again.width * at.x, y: again.top + again.height * at.y });
         }
         bringIntoView(spot);
         await frame();
-        return pagePoint(spot, at);
+        return this.seen(pagePoint(spot, at));
+    }
+
+    /** `p`, where the hand is going, with the bar out of its way: on a phone the bar is as wide as the window. */
+    private seen(p: Point): Point {
+        this.clearBar({ left: p.x - 20, top: p.y - 20, width: 40, height: 40 } as PageRect);
+        return p;
     }
 
     /** Keeps the person's input out of a sandboxed frame the hand works in (its agent does). */
@@ -837,6 +843,14 @@ export class DemoRun {
         return [...wins];
     }
 
+    /** The bar at the top of the window while `r` is under its own place at the bottom. */
+    private clearBar(r: PageRect) {
+        if (!this.bar) return;
+        const b = this.bar.getBoundingClientRect(), w = window.innerWidth, h = window.innerHeight;
+        const bandTop = h - 16 - b.height, left = (w - b.width) / 2;
+        this.bar.top = r.top < h - 16 && r.top + r.height > bandTop && r.left < left + b.width && r.left + r.width > left;
+    }
+
     /** Puts the caption beside a target (or above the bar). */
     private place(el: Element | PageRect | null) {
         if (el) {
@@ -845,11 +859,7 @@ export class DemoRun {
             this.ghost.ring(r);
             // A ring under the bar's place at the bottom (the page's footer, say): the bar goes to the top so the
             // person can click what's ringed. Measured against the bottom place, not where the bar is, so it doesn't flap.
-            if (this.bar) {
-                const b = this.bar.getBoundingClientRect(), w = window.innerWidth, h = window.innerHeight;
-                const bandTop = h - 16 - b.height, left = (w - b.width) / 2;
-                this.bar.top = r.top < h - 16 && r.top + r.height > bandTop && r.left < left + b.width && r.left + r.width > left;
-            }
+            this.clearBar(r);
         } else {
             if (this.bar) this.bar.top = false;
             this.ghost.moveTo({ x: Math.max(16, window.innerWidth / 2 - 150), y: window.innerHeight - 190 });

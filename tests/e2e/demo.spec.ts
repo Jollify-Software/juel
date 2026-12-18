@@ -363,3 +363,30 @@ test('choose reaches an item far down the submenu of a menu\'s last item, whose 
     expect((await ends(page))[0]).toMatchObject({ result: 'finished' });
     await expect(page.locator('#last')).toHaveAttribute('data-chosen', 'Photo');
 });
+
+test('on a phone, a target below the fold of a modal\'s scrolling body is scrolled into sight, and the bar gets out of its way', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+    const got = await page.evaluate(async () => {
+        // Slotted into the modal: what cuts it off is the modal's own body, in its shadow root.
+        document.body.insertAdjacentHTML('beforeend', `<juel-modal id="m" label="Choose"><div style="flex: none"><div style="height: 900px"></div>
+            <button id="low" style="display: block; height: 40px">Low</button><div style="height: 300px"></div></div><juel-button slot="buttons" label="OK"></juel-button></juel-modal>`);
+        const modal = document.getElementById('m') as any, low = document.getElementById('low')!;
+        await customElements.whenDefined('juel-modal');
+        modal.open();
+        await new Promise(r => setTimeout(r, 500));
+        // The button half under the modal's footer, still inside the window.
+        const body = modal.shadowRoot.querySelector('.content') as HTMLElement;
+        body.scrollTop += low.getBoundingClientRect().top + 15 - body.getBoundingClientRect().bottom;
+        let clicked = false, over = '';
+        low.addEventListener('pointerdown', () => {
+            const r = low.getBoundingClientRect();
+            const b = (modal.shadowRoot.querySelector('juel-demo-bar') ?? document.querySelector('juel-demo-bar')).getBoundingClientRect();
+            over = r.top + r.height / 2 > b.top && r.top + r.height / 2 < b.bottom ? 'under the bar' : 'clear';
+        });
+        low.addEventListener('click', () => clicked = true);
+        const end = await (window as any).juel.demo.play([{ click: '#low', say: 'Press the low one.' }], { speed: 4 }).finished;
+        return { result: end.result, clicked, over };
+    });
+    expect(got).toEqual({ result: 'finished', clicked: true, over: 'clear' });
+});

@@ -85,11 +85,12 @@ export function isShown(el: Element): boolean {
 /**
  * Whether a scrolling (or clipping) ancestor of `el`, across shadow roots, cuts
  * off part of it: a panel's last row below the panel's fold, say, though still
- * inside the window.
+ * inside the window. Slotted content is cut off by what's round its slot too
+ * (a modal's scrolling body, in the modal's own shadow root).
  */
 function clippedByAncestor(el: Element, r: DOMRect): boolean {
     const view = windowOf(el);
-    for (let n: Node | null = el; (n = n instanceof ShadowRoot ? n.host : n.parentNode ?? null);) {
+    for (let n: Node | null = el; (n = n instanceof ShadowRoot ? n.host : (n as Element).assignedSlot ?? n.parentNode ?? null);) {
         if (n.nodeType !== Node.ELEMENT_NODE) continue;
         const e = n as Element;
         if (e === e.ownerDocument.documentElement || e === e.ownerDocument.body) continue;
