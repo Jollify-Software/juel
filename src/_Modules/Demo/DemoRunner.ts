@@ -625,7 +625,13 @@ export class DemoRun {
                 // so the pointer never leaves it on the way (which would close the submenu).
                 const r = pageRect(scope);
                 const y = Math.min(r.top + r.height - 2, Math.max(r.top + 2, p.y));
-                await this.glide({ x: r.left + r.width - 4, y }, 0);
+                // A submenu with no room on the right opens on the left.
+                const to = pageRect(item);
+                const right = to.left >= r.left + r.width / 2;
+                await this.glide({ x: right ? r.left + r.width - 4 : r.left + 4, y }, 0);
+                // Over into the submenu at that height, and only then down (or up) to the item: straight to it would
+                // leave the last item of a menu by its bottom edge.
+                await this.glide({ x: right ? to.left + 12 : to.left + to.width - 12, y }, 0);
             }
             await this.glide(p, k > 0 ? 0 : 0.12);
             if (k < path.length - 1) {
