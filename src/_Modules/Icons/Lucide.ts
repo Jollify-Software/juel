@@ -75,6 +75,7 @@ import chevronRight from 'data-url:lucide-static/icons/chevron-right.svg';
 import chevronLeft from 'data-url:lucide-static/icons/chevron-left.svg';
 import move from 'data-url:lucide-static/icons/move.svg';
 import rotateCw from 'data-url:lucide-static/icons/rotate-cw.svg';
+import refreshCw from 'data-url:lucide-static/icons/refresh-cw.svg';
 import chartColumn from 'data-url:lucide-static/icons/chart-column.svg';
 import shapes from 'data-url:lucide-static/icons/shapes.svg';
 import squaresUnite from 'data-url:lucide-static/icons/squares-unite.svg';
@@ -125,6 +126,7 @@ import textAlignJustify from 'data-url:lucide-static/icons/text-align-justify.sv
 import caseUpper from 'data-url:lucide-static/icons/case-upper.svg';
 import caseLower from 'data-url:lucide-static/icons/case-lower.svg';
 import caseSensitive from 'data-url:lucide-static/icons/case-sensitive.svg';
+import wholeWord from 'data-url:lucide-static/icons/whole-word.svg';
 import calculator from 'data-url:lucide-static/icons/calculator.svg';
 import diamond from 'data-url:lucide-static/icons/diamond.svg';
 import pill from 'data-url:lucide-static/icons/pill.svg';
@@ -228,6 +230,7 @@ export const LucideIcons: Record<string, string> = {
     'chevron-left': chevronLeft,
     'move': move,
     'rotate-cw': rotateCw,
+    'refresh-cw': refreshCw,
     'chart-column': chartColumn,
     'shapes': shapes,
     'squares-unite': squaresUnite,
@@ -278,6 +281,7 @@ export const LucideIcons: Record<string, string> = {
     'case-upper': caseUpper,
     'case-lower': caseLower,
     'case-sensitive': caseSensitive,
+    'whole-word': wholeWord,
     'calculator': calculator,
     'diamond': diamond,
     'pill': pill,
