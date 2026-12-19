@@ -47,6 +47,53 @@ describe('LocalFileStorage', () => {
         expect(reopened.get('photos')!.id).toBe(storage.get('photos')!.id);
     });
 
+    describe('two pages open on the same files', () => {
+        const pages = async () => {
+            const backend = new MemoryBackend(), index = new MemoryIndex();
+            const a = new LocalFileStorage(backend, index), b = new LocalFileStorage(backend, index);
+            await a.open();
+            await b.open();
+            return { a, b, backend };
+        };
+
+        test("a write keeps both when the other page has added that name since", async () => {
+            const { a, b, backend } = await pages();
+            const first = await a.write('image.png', text('A'));
+            await a.write('image-2.png', text('A2'));
+            const second = await b.write('image.png', text('B'), { onConflict: 'keep-both' });
+            expect([second.outcome, second.record.path]).toEqual(['renamed', 'image-3.png']);
+            expect(await backend.files.get('image.png')!.text()).toBe('A');
+            expect(await backend.files.get('image-2.png')!.text()).toBe('A2');
+            expect(await backend.files.get('image-3.png')!.text()).toBe('B');
+            expect(b.get('image.png')!.id).toBe(first.record.id); // the same item in both pages
+        });
+
+        test('the same bytes are left alone, `fail` fails, and `replace` replaces', async () => {
+            const { a, b, backend } = await pages();
+            await a.write('a.txt', text('A'));
+            expect((await b.write('a.txt', text('A'), { onConflict: 'keep-both' })).outcome).toBe('same');
+            await a.write('b.txt', text('A'));
+            await expect(b.write('b.txt', text('B'), { onConflict: 'fail' })).rejects.toMatchObject({ code: 'exists' });
+            await a.write('c.txt', text('A'));
+            expect((await b.write('c.txt', text('B'))).outcome).toBe('replaced');
+            expect([await backend.files.get('b.txt')!.text(), await backend.files.get('c.txt')!.text()]).toEqual(['A', 'B']);
+        });
+
+        test("a move, a copy and uniquePath don't take the other page's new name", async () => {
+            const { a, b, backend } = await pages();
+            await a.write('taken.txt', text('A'));
+            await b.write('mine.txt', text('B'));
+            await expect(b.move('mine.txt', 'taken.txt')).rejects.toMatchObject({ code: 'exists' });
+            const { a: c, b: d, backend: other } = await pages();
+            await c.write('taken.txt', text('A'));
+            await d.write('mine.txt', text('B'));
+            await expect(d.copy('mine.txt', 'taken.txt')).rejects.toMatchObject({ code: 'exists' });
+            await c.write('free.txt', text('A'));
+            expect(await d.uniquePath('free.txt')).toBe('free-2.txt');
+            expect([await backend.files.get('taken.txt')!.text(), await other.files.get('taken.txt')!.text()]).toEqual(['A', 'A']);
+        });
+    });
+
     test('describes media, and finds by hash and by name', async () => {
         const storage = new MemoryFileStorage({
             describe: async () => ({ width: 10, height: 5, thumbnail: text('thumb', 'image/webp') }),
