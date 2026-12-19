@@ -189,6 +189,9 @@ in a document database can implement it unchanged:
   returns `{ items, next }`, a page at a time; folders come first;
 - `write` takes `onConflict`: `replace` (default), `keep-both`
   (`name-2.ext`) or `fail`; the same bytes again write nothing (`same`);
+- Two pages (tabs) can have the same files open. `list` shows what this page
+  read when it opened, but `write`, `move`, `copy` and `uniquePath` look at the
+  files themselves, so a file another page has added is a clash, not lost;
 - `move` and `copy` never overwrite;
 - errors are `FileStorageError`s with a `code`: `not-found`, `exists`,
   `invalid-path`, `quota`, `offline`, `forbidden`, `conflict`, `unsupported`;

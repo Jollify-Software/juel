@@ -158,7 +158,7 @@ export class LocalFileStorage implements IFileStorage {
 
     async uniquePath(path: string): Promise<string> {
         await this.open();
-        return uniquePath(checkPath(path), p => this.records.has(p));
+        return this.freePath(checkPath(path));
     }
 
     // --- sync helpers (after open) ------------------------------------------
@@ -196,6 +196,7 @@ export class LocalFileStorage implements IFileStorage {
         if (!(data instanceof Blob)) data = new Blob([data as BlobPart]);
         let target = checkPath(path);
         const hash = await hashOf(data);
+        await this.notice(target);
         const existing = this.records.get(target);
         let outcome: WriteResult['outcome'] = 'added';
         if (existing?.kind === 'folder') throw new FileStorageError('exists', `"${target}" is a folder`, target);
@@ -204,7 +205,7 @@ export class LocalFileStorage implements IFileStorage {
             const onConflict = options.onConflict ?? 'replace';
             if (onConflict === 'fail') throw new FileStorageError('exists', `"${target}" already exists`, target);
             if (onConflict === 'keep-both') {
-                target = uniquePath(target, p => this.records.has(p));
+                target = await this.freePath(target);
                 outcome = 'renamed';
             } else {
                 outcome = 'replaced';
@@ -237,6 +238,7 @@ export class LocalFileStorage implements IFileStorage {
         await this.open();
         const source = normalise(from);
         const target = checkPath(to);
+        await this.notice(target);
         const plan = this.plan(source, target);
         if (!plan) return [];
         const now = Date.now();
@@ -267,6 +269,7 @@ export class LocalFileStorage implements IFileStorage {
         const source = normalise(from);
         const target = checkPath(to);
         if (source === target) throw new FileStorageError('exists', `"${target}" already exists`, target);
+        await this.notice(target);
         const plan = this.plan(source, target);
         if (!plan) return [];
         const now = Date.now();
@@ -311,6 +314,30 @@ export class LocalFileStorage implements IFileStorage {
     }
 
     // --- inside ------------------------------------------------------------
+
+    /**
+     * The records are what this page read when it opened. Another page (a second tab) may have added a file at `path`
+     * since: it gets its record here, so nothing is written over it unseen. Nothing there, or already known: no change.
+     */
+    private async notice(path: string) {
+        if (this.records.has(path)) return;
+        const data = await this.backend.read(path);
+        if (!data) return;
+        await this.addParents(path);
+        const stored = (await this.index.all()).find(r => r.path === path);
+        // Its own record keeps its id; the bytes are hashed again, as it may have changed since it was recorded.
+        await this.record(path, data, stored?.added ?? Date.now(), undefined, stored?.id);
+        this.emit({ kind: 'added', path, folder: false });
+    }
+
+    /** `path`, or the first `name-2`, `name-3`… that nothing has, in this page's records or among the files. */
+    private async freePath(path: string): Promise<string> {
+        for (;;) {
+            const free = uniquePath(path, p => this.records.has(p));
+            await this.notice(free);
+            if (!this.records.has(free)) return free;
+        }
+    }
 
     /** The moves (or copies) that taking `source` to `target` means, after checking it can be done; undefined for "onto itself". */
     private plan(source: string, target: string): { files: PathChange[]; folders: PathChange[] } | undefined {
