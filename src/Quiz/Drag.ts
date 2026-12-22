@@ -23,6 +23,8 @@ export class PointerDrag {
     private startY = 0;
     private dragging = false;
     private over: HTMLElement | null = null;
+    /** A chip tapped, waiting for the place to be tapped: for a pupil, or a pointer, that can't drag. */
+    private picked: HTMLElement | null = null;
 
     constructor(private readonly options: DragOptions) {
         const root = options.root;
@@ -36,7 +38,11 @@ export class PointerDrag {
         if (this.item || (e.pointerType === 'mouse' && e.button !== 0)) return;
         if (this.options.enabled && !this.options.enabled()) return;
         const item = (e.target as Element | null)?.closest?.('[data-drag]') as HTMLElement | null;
-        if (!item) return;
+        if (!item) {
+            const drop = this.picked && (e.target as Element | null)?.closest?.('[data-drop]') as HTMLElement | null;
+            if (drop) { e.preventDefault(); this.drop(this.picked!, drop); }
+            return;
+        }
         this.item = item;
         this.pointerId = e.pointerId;
         this.startX = e.clientX;
@@ -60,13 +66,26 @@ export class PointerDrag {
     private readonly up = (e: PointerEvent) => {
         const item = this.item;
         if (!item || e.pointerId !== this.pointerId) return;
-        const target = this.dragging ? this.target(e.clientX, e.clientY) : null;
+        const dragged = this.dragging, target = dragged ? this.target(e.clientX, e.clientY) : null;
         this.end();
-        if (!target) return;
+        if (dragged) this.pick(null);
+        // A tap: this one is picked up (or put down again), and a tap on a place puts it there.
+        else this.pick(item === this.picked ? null : item);
+        if (target) this.drop(item, target);
+    };
+
+    private pick(item: HTMLElement | null) {
+        this.picked?.classList.remove('picked');
+        this.picked = item;
+        item?.classList.add('picked');
+    }
+
+    private drop(item: HTMLElement, target: HTMLElement) {
+        this.pick(null);
         const index = Number(item.dataset.drag);
         const place = target.dataset.drop;
         this.options.onDrop(index, place === 'pool' ? null : Number(place));
-    };
+    }
 
     private readonly cancel = (e: PointerEvent) => {
         if (this.item && e.pointerId === this.pointerId) this.end();

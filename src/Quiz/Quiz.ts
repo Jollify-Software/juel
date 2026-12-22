@@ -447,11 +447,14 @@ export class JuelQuiz extends LitElement {
         if (along) {
             const step = (now === null ? -1 : now) + (back ? -1 : 1); // -1 is the pool
             to = step < -1 ? count - 1 : step >= count ? null : step === -1 ? null : step;
+            // Match has room for one in a slot: go past the ones already answered, which stepping onto would push out.
+            while (this.type === 'match' && to !== null && this.current.placed?.includes(to)) to = back ? (to > 0 ? to - 1 : null) : (to < count - 1 ? to + 1 : null);
         } else if (back) {
             to = null; // ↑ (sort) or ← (match): back to the pool
         } else {
             if (now !== null || count === 0) return; // ↓ / → only leaves the pool
-            to = 0;
+            to = this.type === 'match' ? this.groups.findIndex((_, k) => !this.current.placed?.includes(k)) : 0;
+            if (to < 0) return;
         }
         if (to === now) return;
         this.move(index, to);

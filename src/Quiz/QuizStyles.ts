@@ -68,6 +68,7 @@ export const QuizStyles = css`
         background: Canvas; color: CanvasText; cursor: grab; user-select: none; touch-action: none;
     }
     .chip.dragging { cursor: grabbing; position: relative; z-index: 1; pointer-events: none; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25); }
+    .chip.picked { outline: 3px solid var(--quiz-accent); outline-offset: 2px; }
     .chip .text > p { margin: 0; }
     .chip.right { border-color: var(--quiz-right); }
     .chip.right .mark { color: var(--quiz-right); }
