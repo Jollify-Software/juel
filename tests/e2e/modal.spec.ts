@@ -67,3 +67,28 @@ test('text and box are a pair, not the host colour on a white box', async ({ pag
     expect(seen.plain[0]).not.toBe('rgb(255, 255, 255)');
     expect(seen.set).toEqual(['rgb(250, 250, 250)', 'rgb(20, 30, 40)']);
 });
+
+// A click beside the modal closes it, but not one that means something else (Jollify panel, 2026-12-22): the second of
+// the double-click that opened it, one after typing in it (the words would go), or a drag that began inside.
+test('a click outside closes it, unless it has just opened or been typed in', async ({ page }) => {
+    const state = () => page.evaluate(() => (document.querySelector('#link-modal') as any).opened);
+    const open = () => page.evaluate(() => (document.querySelector('#link-modal') as any).open());
+    await open();
+    await page.mouse.click(5, 5);
+    expect(await state()).toBe(true);
+    await page.waitForTimeout(800);
+    await page.mouse.click(5, 5);
+    await expect.poll(state).toBe(false);
+
+    await open();
+    await page.waitForTimeout(800);
+    const box = await page.evaluate(() => { const r = document.querySelector('#link-modal')!.shadowRoot!.querySelector('.container')!.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    await page.mouse.move(box.x, box.y); await page.mouse.down(); await page.mouse.move(5, 5, { steps: 4 }); await page.mouse.up();
+    expect(await state()).toBe(true);
+    await page.evaluate(() => { const i = document.createElement('input'); i.id = 'typed-in'; document.querySelector('#link-modal')!.append(i); i.focus(); });
+    await page.keyboard.type('words');
+    await page.mouse.click(5, 5);
+    expect(await state()).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect.poll(state).toBe(false);
+});

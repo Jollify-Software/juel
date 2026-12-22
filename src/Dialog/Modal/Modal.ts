@@ -81,6 +81,8 @@ export class JuelModal extends JuelComponent {
         await this.updateComplete;
         if (this.dialog.open) return;
         this.returnValue = '';
+        this.openedAt = performance.now();
+        this.touched = false;
         this.dialog.showModal();
         this.opened = true;
         this.focusInitial();
@@ -136,13 +138,25 @@ export class JuelModal extends JuelComponent {
 
     // A click on the backdrop lands on the <dialog> element itself; one on
     // its content lands on (or inside) .container.
+    // Not every such click means "close": the second of a double-click on what
+    // opened it, a drag that began inside (selecting words), or one beside a
+    // form that's been typed in, which would throw the words away.
     private onClick = (e: MouseEvent) => {
-        if (e.target === this.dialog) this.dismiss();
+        const outside = e.target === this.dialog && this.pressedOutside;
+        this.pressedOutside = false;
+        if (!outside || this.touched || performance.now() - this.openedAt < 700) return;
+        this.dismiss();
     };
+    private openedAt = 0;
+    private touched = false;
+    private pressedOutside = false;
+    private onPointerDown = (e: Event) => { this.pressedOutside = e.target === this.dialog; };
+    private onTyped = () => { this.touched = true; };
 
     render() {
         return html`<dialog part="dialog" aria-labelledby="title"
-                @cancel=${this.onCancel} @close=${this.onClose} @click=${this.onClick}>
+                @cancel=${this.onCancel} @close=${this.onClose} @click=${this.onClick}
+                @pointerdown=${this.onPointerDown} @input=${this.onTyped}>
             <div class="container" part="container">
                 <div class="header" part="header">
                     <div id="title" class="title"><slot name="title">${this.label ?? ''}</slot></div>
