@@ -3,9 +3,9 @@ import { customElement, property, query, state } from 'lit/decorators';
 import { unsafeSVG } from 'lit/directives/unsafe-svg';
 import { HistoryController } from '../../_Base/HistoryController';
 import {
-    attributesOf, containerFor, cornersOf, ensureIds, formatPoints, isLevelGroup, levelOf, nearestEdge, nearestPoint,
-    parsePlan, parsePoints, planBounds, planItems, rectFrom, serializePlan, setAttributesOf, snapAngle, snapTo,
-    SvgNs, translateItem, type Point,
+    attributesOf, centreTurn, containerFor, cornersOf, ensureIds, formatPoints, isLevelGroup, levelOf, nearestEdge, nearestPoint,
+    parsePlan, parsePoints, planBounds, planItems, rectFrom, rectTurn, reshapeRect, serializePlan, setAttributesOf, snapAngle, snapTo,
+    SvgNs, translateItem, turnItem, turnOf, turnPoint, wholeTurn, type Point, type TurnBy,
 } from './planDocument';
 
 /** A rectangle in plan units. */
@@ -24,11 +24,15 @@ export type PlanTool = 'select' | 'rect' | 'polygon' | 'polyline' | 'circle' | '
 export interface PlanGhost { id: string; cx: number; cy: number; r: number; level?: number; label?: string; attributes?: Record<string, string> }
 
 /** Why the plan changed (`plan-changed`'s `reason`). */
-export type PlanChangeReason = 'move' | 'delete' | 'attributes' | 'draw' | 'reshape' | 'undo' | 'redo';
+export type PlanChangeReason = 'move' | 'delete' | 'attributes' | 'draw' | 'reshape' | 'turn' | 'undo' | 'redo';
 
 /** How close (screen px) a point must be to a corner to snap to it, or to a handle or edge to pick it. */
 const SnapPx = 8;
 const HandlePx = 9;
+/** The turn handle: how far outside the selection it stands, and how close a press must be (a finger's too), in screen px. */
+const TurnGapPx = 26, TurnGrabPx = 14;
+/** How near a quarter turn (degrees) a turn settles on it. */
+const TurnSettle = 3;
 
 /**
  * `<juel-plan-editor>`: edits an SVG plan, a floor plan most often (the Jollify
@@ -60,11 +64,17 @@ const HandlePx = 9;
  *   ten steps); Delete removes it. One selected shape shows handles: a rect's corners
  *   resize it, a polygon's, polyline's or line's points move (double-click an edge to add
  *   one, Alt+click a point to remove it), a circle's handle sets its radius.
+ * - **Turning:** the round handle outside the selection turns it about its middle, in whole degrees that settle on a
+ *   quarter turn nearby; Shift keeps 15° steps, Alt turns the settling off. Several shapes turn together, as one. A rect
+ *   gets `transform="rotate(a cx cy)"` about its middle and keeps its own width and height; a polygon's, polyline's and
+ *   line's points move. `turnsBy(attributes, kind)` says otherwise for a shape: the name of an attribute that holds its
+ *   angle (a model's `data-rotate`), or `false` for one that doesn't turn (a circle, unless told).
  * - **History:** `undo()` / `redo()` (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z), its own, like
  *   `juel-markdown-editor`'s; `canUndo` / `canRedo`; `history-changed` bubbles.
  * - **API:** `selection` (ids), `select(ids)`, `setAttributes(ids, { name: value | null })`,
  *   `setLevelAttributes(level, { … })` (a storey's name, height), `deleteSelection()`, `fit()`,
- *   `zoom(factor)`, `itemAttributes(id)`.
+ *   `zoom(factor)`, `itemAttributes(id)`, `turnOf(id)` (its degrees; undefined when it doesn't turn or, a polygon,
+ *   has no angle of its own) and `turn(ids, degrees)` (by that much, about their middle: one history entry).
  * - **Marks:** `marks`, SVG markup in plan units drawn over the plan (an app's arrows, labels):
  *   not part of `svg`, not pickable, not in the history.
  * - **Plan style:** `planStyle`, CSS for the plan's own shapes on screen only, nested in the
@@ -94,6 +104,10 @@ export class JuelPlanEditor extends LitElement {
             stroke-width: 1.5; vector-effect: non-scaling-stroke; }
         .draft.open { fill: none; }
         .handle { fill: #fff; stroke: var(--juel-accent, #3b6fd8); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: all; cursor: move; }
+        .turn-stem { stroke: var(--juel-accent, #3b6fd8); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+        .turn-handle { cursor: grab; }
+        .turn-label { fill: var(--juel-accent, #3b6fd8); stroke: var(--plan-background, var(--juel-surface, #fff)); paint-order: stroke;
+            text-anchor: middle; dominant-baseline: central; font-weight: 600; }
         .ghost circle { fill: color-mix(in srgb, var(--juel-accent, #3b6fd8) 10%, transparent); stroke: var(--juel-accent, #3b6fd8);
             stroke-width: 1.5; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; cursor: grab; }
         .ghost text { fill: var(--juel-accent, #3b6fd8); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
@@ -117,7 +131,7 @@ export class JuelPlanEditor extends LitElement {
     @property({ attribute: false }) newAttributes: Record<string, string> = {};
     /**
      * SVG markup in plan units, drawn over the plan and under the selection: an app's own
-     * marks (which way stairs climb, say). Not part of `svg`, not pickable, no history.
+     * marks (which way stairs climb, say). Not part of `svg`, not pickable, no history. Not shown while shapes are being turned: the app draws them again at the new angle.
      */
     @property({ attribute: false }) marks = '';
     /**
@@ -128,6 +142,8 @@ export class JuelPlanEditor extends LitElement {
     @property({ attribute: false }) planStyle = '';
     /** Placeholders for shapes the app would place itself (see `PlanGhost`): pressing one draws it. */
     @property({ attribute: false }) ghosts: PlanGhost[] = [];
+    /** How a shape turns, from its attributes and kind (`rect`, `circle`…): see `TurnBy`. A circle doesn't, unless this says so. */
+    @property({ attribute: false }) turnsBy: (attributes: Record<string, string>, kind: string) => TurnBy = (_, kind) => kind === 'circle' ? false : 'transform';
 
     @state() private view: Box = { x: 0, y: 0, width: 1000, height: 1000 };
     @state() private selected: string[] = [];
@@ -149,11 +165,13 @@ export class JuelPlanEditor extends LitElement {
     private history?: HistoryController<string>;
     private spaceDown = false;
     private gesture?: {
-        kind: 'move' | 'pan' | 'box' | 'draw' | 'handle';
+        kind: 'move' | 'pan' | 'box' | 'draw' | 'handle' | 'turn';
         start: Point; last: { dx: number; dy: number }; moved: boolean; screen: { x: number; y: number };
         additive: boolean; before: string[]; handle?: number;
         /** A move that began on a ghost: the ghost's id (committed as one 'draw'). */
         ghost?: string;
+        /** A turn: what it's about, where the handle was, the angle it began from, how far it has come, and the shapes as they were. */
+        turn?: { centre: Point; handle: Point; from: number; by: number; were: Map<string, Element> };
     };
     /** Fingers down (touch pointers, on screen), the pinch they make, and the draft before the first one. */
     private touches = new Map<number, Point>();
@@ -290,9 +308,29 @@ export class JuelPlanEditor extends LitElement {
         if (this.readonly) return;
         const targets = ids.map(id => this.item(id)).filter((e): e is Element => !!e);
         if (!targets.length) return;
-        for (const el of targets) setAttributesOf(el, attributes);
+        for (const el of targets) {
+            setAttributesOf(el, attributes);
+            if (!('transform' in attributes)) centreTurn(el);
+        }
         this.commit('attributes');
         // Their attributes changed, and the app may be showing them.
+        this.fireSelection();
+    }
+
+    /** An item's own angle in degrees, clockwise (0 up to 360); undefined when it doesn't turn, or its points hold it. */
+    turnOf(id: string): number | undefined {
+        const el = this.item(id), by = el && this.turnBy(el);
+        if (!el || !by) return undefined;
+        return by === 'transform' && !rectTurn(el) ? undefined : turnOf(el, by);
+    }
+
+    /** Turns items by `degrees` (clockwise) about their middle, together: one history entry. */
+    turn(ids: string[], degrees: number) {
+        const els = ids.map(id => this.item(id)).filter((e): e is Element => !!e);
+        const centre = this.middleOf(els);
+        if (this.readonly || !centre || !wholeTurn(degrees)) return;
+        for (const el of els) this.turnAbout(el, degrees, centre);
+        this.commit('turn');
         this.fireSelection();
     }
 
@@ -505,11 +543,82 @@ export class JuelPlanEditor extends LitElement {
 
     // --- handles ----------------------------------------------------------
 
+    private turnBy(el: Element): TurnBy { return this.turnsBy(attributesOf(el), el.localName); }
+
+    /** Turns one item about a point in plan units. */
+    private turnAbout(el: Element, degrees: number, centre: Point) {
+        const m = this.toDocMatrix(el.parentElement!)?.inverse();
+        const about = m ? new DOMPoint(centre.x, centre.y).matrixTransform(m) : centre;
+        turnItem(el, degrees, { x: about.x, y: about.y }, this.turnBy(el));
+    }
+
+    /** The middle of some items (plan units): of the box round them. */
+    private middleOf(els: Element[]): Point | undefined {
+        const boxes = els.map(el => this.boxOf(el)).filter((b): b is Box => !!b);
+        if (!boxes.length) return undefined;
+        const b = union(boxes);
+        return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    }
+
+    /**
+     * The turn handle (plan units): outside the selection, on the side its turn takes the top to, or on the other side
+     * when that is off the view. Undefined when nothing selected turns.
+     */
+    private turnHandle(): { at: Point; stem: Point; centre: Point; from: number } | undefined {
+        if (this.readonly || this.tool !== 'select' || !this.selected.length || !this.docGroup) return undefined;
+        const held = this.gesture?.turn;
+        if (held) return { at: turnPoint(held.handle, held.centre, held.by), stem: held.centre, centre: held.centre, from: held.from };
+        const els = this.selected.map(id => this.item(id)).filter((e): e is Element => !!e);
+        if (!els.some(el => this.turnBy(el))) return undefined;
+        const centre = this.middleOf(els);
+        if (!centre) return undefined;
+        const one = els.length === 1 ? els[0] : undefined;
+        const from = one ? turnOf(one, this.turnBy(one)) : 0;
+        const box = union(els.map(el => this.boxOf(el)).filter((b): b is Box => !!b));
+        // A turned rect's own height, not that of the box round it (in the plan's units, whatever its groups scale by).
+        const corners = one && from && one.localName === 'rect' ? this.handles() : [];
+        const half = (corners.length === 4 ? Math.hypot(corners[3].x - corners[0].x, corners[3].y - corners[0].y) : box.height) / 2;
+        const gap = TurnGapPx * this.perPixel();
+        const place = (side: number) => ({
+            at: turnPoint({ x: centre.x, y: centre.y - side * (half + gap) }, centre, from),
+            stem: turnPoint({ x: centre.x, y: centre.y - side * half }, centre, from), centre, from,
+        });
+        const above = place(1), below = place(-1);
+        return this.onView(above.at) || !this.onView(below.at) ? above : below;
+    }
+
+    /** Whether a point (plan units) shows, with room for a handle round it. */
+    private onView(p: Point): boolean {
+        const view = this.viewSvg.getBoundingClientRect(), pad = HandlePx * this.perPixel();
+        const a = this.toPlan(view.left, view.top), b = this.toPlan(view.right, view.bottom);
+        return p.x >= a.x + pad && p.x <= b.x - pad && p.y >= a.y + pad && p.y <= b.y - pad;
+    }
+
+    /** The turn handle dragged to `p`: the shapes, as they were when it was pressed, turned that far. */
+    private turnTo(turn: NonNullable<NonNullable<JuelPlanEditor['gesture']>['turn']>, start: Point, p: Point, e: { altKey: boolean; shiftKey: boolean }) {
+        const angle = (q: Point) => Math.atan2(q.y - turn.centre.y, q.x - turn.centre.x) * 180 / Math.PI;
+        let to = turn.from + angle(p) - angle(start);
+        if (e.shiftKey) to = Math.round(to / 15) * 15;
+        else {
+            to = Math.round(to);
+            const quarter = Math.round(to / 90) * 90;
+            if (!e.altKey && Math.abs(to - quarter) <= TurnSettle) to = quarter;
+        }
+        turn.by = to - turn.from;
+        for (const [id, was] of turn.were) {
+            const el = this.item(id);
+            if (!el) continue;
+            for (const { name } of Array.from(el.attributes)) if (!was.hasAttribute(name)) el.removeAttribute(name);
+            for (const { name, value } of Array.from(was.attributes)) if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+            this.turnAbout(el, turn.by, turn.centre);
+        }
+    }
+
     /** The selected shape's handles, in plan units: corners, points, a radius. */
     private handles(): Point[] {
         if (this.selected.length !== 1 || this.readonly) return [];
         const el = this.item(this.selected[0]);
-        if (!el || el.getAttribute('transform') || (el.parentElement && (el.parentElement as Element) !== this.docGroup && !isLevelGroup(el.parentElement))) return [];
+        if (!el || (el.getAttribute('transform') && !rectTurn(el)) || (el.parentElement && (el.parentElement as Element) !== this.docGroup && !isLevelGroup(el.parentElement))) return [];
         const m = this.toDocMatrix(el.parentElement!);
         const toPlan = (p: Point) => { const q = m ? new DOMPoint(p.x, p.y).matrixTransform(m) : p; return { x: q.x, y: q.y }; };
         if (el.localName === 'circle') {
@@ -526,9 +635,7 @@ export class JuelPlanEditor extends LitElement {
         const q = { x: local.x, y: local.y };
         const n = (a: string) => Number(el.getAttribute(a) ?? 0) || 0;
         if (el.localName === 'rect') {
-            const corners = cornersOf(el);
-            const r = rectFrom(corners[(index + 2) % 4], q, 0);
-            setAttributesOf(el, { x: fmt(r.x), y: fmt(r.y), width: fmt(r.width), height: fmt(r.height) });
+            reshapeRect(el, index, q);
         } else if (el.localName === 'circle') {
             el.setAttribute('r', fmt(Math.max(0.5, Math.hypot(q.x - n('cx'), q.y - n('cy')))));
         } else if (el.localName === 'line') {
@@ -544,6 +651,14 @@ export class JuelPlanEditor extends LitElement {
     private handleAt(p: Point): number {
         const tolerance = HandlePx * this.perPixel();
         return this.handles().findIndex(h => Math.hypot(h.x - p.x, h.y - p.y) <= tolerance);
+    }
+
+    /** Whether a press at `p` is on the turn handle (a corner's handle nearer the pointer wins). */
+    private pressesTurn(p: Point): boolean {
+        const turn = this.turnHandle();
+        if (!turn) return false;
+        const away = Math.hypot(turn.at.x - p.x, turn.at.y - p.y);
+        return away <= TurnGrabPx * this.perPixel() && this.handles().every(h => Math.hypot(h.x - p.x, h.y - p.y) > away);
     }
 
     // --- pointer ----------------------------------------------------------
@@ -574,6 +689,10 @@ export class JuelPlanEditor extends LitElement {
             const ghost = this.ghostAt(e.target)!;
             this.drawGhost(ghost);
             this.gesture = { kind: 'move', ...base, ghost: ghost.id };
+        } else if (this.pressesTurn(raw)) {
+            const { at, centre, from } = this.turnHandle()!;
+            const were = new Map(this.selected.map(id => [id, this.item(id)!.cloneNode(false) as Element]));
+            this.gesture = { kind: 'turn', ...base, turn: { centre, handle: at, from, by: 0, were } };
         } else {
             const handle = this.handleAt(raw);
             const el = this.selected.length === 1 ? this.item(this.selected[0]) : undefined;
@@ -610,7 +729,7 @@ export class JuelPlanEditor extends LitElement {
         const g = this.gesture;
         this.gesture = undefined;
         if (g && this.serialize() !== this.known) this.restore(this.known);
-        if (g && (g.kind === 'move' || g.kind === 'handle')) this.history?.discardPreview();
+        if (g && (g.kind === 'move' || g.kind === 'handle' || g.kind === 'turn')) this.history?.discardPreview();
         if (g) this.select(g.before);
         this.marquee = null;
         this.snapMark = null;
@@ -698,6 +817,12 @@ export class JuelPlanEditor extends LitElement {
             this.history?.preview(this.serialize());
             return;
         }
+        if (g.kind === 'turn') {
+            this.turnTo(g.turn!, g.start, raw, e);
+            this.revision++;
+            this.history?.preview(this.serialize());
+            return;
+        }
         const step = this.snap && !e.altKey ? this.grid : 0;
         const dx = snapTo(raw.x - g.start.x, step), dy = snapTo(raw.y - g.start.y, step);
         if (dx === g.last.dx && dy === g.last.dy) return;
@@ -725,6 +850,10 @@ export class JuelPlanEditor extends LitElement {
         } else if (g.kind === 'move' && (g.last.dx || g.last.dy)) this.commit('move');
         else if (g.kind === 'move') this.history?.discardPreview();
         if (g.kind === 'handle') { if (g.moved) this.commit('reshape'); else this.history?.discardPreview(); }
+        if (g.kind === 'turn') {
+            if (g.turn!.by) { this.commit('turn'); this.fireSelection(); } else this.history?.discardPreview();
+            this.revision++;
+        }
         if (g.kind === 'draw') this.finishDrag(g.start, g.moved ? this.draft?.cursor ?? g.start : undefined);
         if (g.kind === 'box') {
             const m = this.marquee;
@@ -828,7 +957,7 @@ export class JuelPlanEditor extends LitElement {
                 <g class="doc"></g>
                 <g class="ghosts">${this.ghosts.filter(g => (g.level ?? 0) === this.level).map(g => svgTemplate`<g class="ghost" data-ghost=${g.id}>
                     <circle cx=${g.cx} cy=${g.cy} r=${g.r}></circle>${g.label ? svgTemplate`<text x=${g.cx} y=${g.cy} font-size=${g.r * 0.8}>${g.label}</text>` : nothing}</g>`)}</g>
-                <g class="overlay"><g class="marks">${this.marks ? unsafeSVG(this.marks) : nothing}</g>${this.renderSelection()}${this.renderDraft()}${this.renderHandles()}</g>
+                <g class="overlay"><g class="marks">${this.marks && this.gesture?.kind !== 'turn' ? unsafeSVG(this.marks) : nothing}</g>${this.renderSelection()}${this.renderDraft()}${this.renderHandles()}</g>
             </svg>`;
     }
 
@@ -878,7 +1007,20 @@ export class JuelPlanEditor extends LitElement {
     private renderHandles() {
         if (!this.docGroup || this.tool !== 'select') return nothing;
         const size = HandlePx * this.perPixel();
-        return svgTemplate`${this.handles().map((h, i) => svgTemplate`<rect class="handle" data-handle=${i} x=${h.x - size / 2} y=${h.y - size / 2} width=${size} height=${size}/>`)}`;
+        return svgTemplate`${this.renderTurnHandle(size)}${this.handles().map((h, i) => svgTemplate`<rect class="handle" data-handle=${i} x=${h.x - size / 2} y=${h.y - size / 2} width=${size} height=${size}/>`)}`;
+    }
+
+    private renderTurnHandle(size: number) {
+        const turn = this.turnHandle();
+        if (!turn) return nothing;
+        const { at, stem, from } = turn, held = this.gesture?.turn;
+        // Its angle beside it while it's dragged (how far, for shapes with no one angle).
+        const out = held ? Math.hypot(at.x - held.centre.x, at.y - held.centre.y) || 1 : 1;
+        const lift = 20 * this.perPixel();
+        return svgTemplate`<line class="turn-stem" x1=${stem.x} y1=${stem.y} x2=${at.x} y2=${at.y}/>
+            <circle class="handle turn-handle" cx=${at.x} cy=${at.y} r=${size * 0.7}><title>Drag to turn it. Hold Shift for steps of 15°</title></circle>
+            ${held ? svgTemplate`<text class="turn-label" font-size=${13 * this.perPixel()} stroke-width=${3 * this.perPixel()}
+                x=${at.x + (at.x - held.centre.x) / out * lift} y=${at.y + (at.y - held.centre.y) / out * lift}>${wholeTurn(from + held.by)}°</text>` : nothing}`;
     }
 }
 

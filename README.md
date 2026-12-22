@@ -380,7 +380,13 @@ drops the shape), `point` by a click. New shapes get `newAttributes` (an app's `
 `fill`…; `{id}` in a value is the shape's own id, e.g. `data-id: '{id}'`), go in the storey's group, are selected and fire `shape-created` `{ id, kind }`. Points
 snap to corners nearby, else the grid; Shift keeps a line to 45°, Alt is free. One selected shape
 shows handles: a rect's corners, a polygon's, polyline's or line's points (double-click an edge to
-add one, Alt+click a point to remove it), a circle's radius. `marks` is SVG markup in plan units
+add one, Alt+click a point to remove it), a circle's radius. The round handle outside the selection
+turns it about its middle (whole degrees, settling on a quarter turn nearby; Shift: 15° steps; Alt: no
+settling), several shapes together as one: a rect gets `transform="rotate(a cx cy)"` and keeps its own
+width and height, a polygon's, polyline's and line's points move. `turnsBy(attributes, kind)` returns
+`'transform'`, `false` for a shape that doesn't turn (a circle, by default), or the name of an attribute that
+holds its angle (`data-rotate`). `turn(ids, degrees)` turns from code (one undo step) and `turnOf(id)` reads
+a shape's angle. `marks` is SVG markup in plan units
 drawn over the plan (an app's own arrows or labels): not in `svg`, not pickable, no history.
 `ghosts` (`{ id, cx, cy, r, level?, label?, attributes? }[]`, plan units) are dashed placeholders for
 shapes the app would place itself (the Jollify app's auto-placed VR platforms): pressing one with the
