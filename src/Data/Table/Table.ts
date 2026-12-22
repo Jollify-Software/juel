@@ -345,8 +345,17 @@ export class JuelTable extends LitElement {
       if (to >= 1 && to <= last.row) this.commitGrid(moveRow(grid, row, to), { row: to, column });
       return;
     }
+    // Alt+Delete takes the row away, or on a heading its column: the keyboard's way to the − buttons.
+    if (event.altKey && event.key === 'Delete') {
+      event.preventDefault();
+      if (row > 0 && last.row > 1) this.commitGrid(removeRow(grid, row), { row: Math.min(row, last.row - 1), column });
+      else if (row === 0 && last.column > 0) this.commitGrid(removeColumn(grid, column), { row: 0, column: Math.min(column, last.column - 1) });
+      return;
+    }
     switch (event.key) {
       case 'Tab':
+        // The headings: the browser's own order, so what's beside them (a column's colour, +) is on the way.
+        if (row === 0) return;
         if (event.shiftKey) {
           if (column > 0) move(row, column - 1);
           else if (row > 0) move(row - 1, last.column);
@@ -354,11 +363,14 @@ export class JuelTable extends LitElement {
         }
         if (column < last.column) move(row, column + 1);
         else if (row < last.row) move(row + 1, 0);
+        // From a last row with nothing in it, Tab leaves the table and takes the row away: it only ever made more.
+        else if (row > 1 && grid[row].every(cell => !cell.trim())) this.dropEmptyLastRow();
         else { event.preventDefault(); this.commitGrid(addRow(grid), { row: row + 1, column: 0 }); }
         return;
       case 'Enter':
         if (this.wrap && event.shiftKey) return; // a new line in the cell
         if (row < last.row) move(row + 1, column);
+        else if (row > 1 && grid[row].every(cell => !cell.trim())) event.preventDefault();
         else { event.preventDefault(); this.commitGrid(addRow(grid), { row: row + 1, column }); }
         return;
       case 'ArrowDown': if (row < last.row && (!this.wrap || atEnd)) move(row + 1, column); return;
@@ -370,6 +382,14 @@ export class JuelTable extends LitElement {
         if (column < last.column && atEnd) move(row, column + 1);
         return;
     }
+  }
+
+  /** Once the focus has gone on from it: taking it away first would lose the place Tab goes on from. */
+  private dropEmptyLastRow() {
+    setTimeout(() => {
+      const grid = this.grid, row = grid.length - 1;
+      if (row > 1 && grid[row].every(cell => !cell.trim()) && !this.shadowRoot?.activeElement?.closest('tbody')) this.commitGrid(removeRow(grid, row));
+    });
   }
 
   private renderEditable() {
@@ -405,7 +425,7 @@ export class JuelTable extends LitElement {
           <tr>
             ${grid[0].map((_, column) => html`<th class="edit-heading">
               <div class="cell-box"><slot name="column-${column}"></slot>${input(0, column, l.heading(column))}
-                <button type="button" class="remove remove-column" tabindex="-1" title=${l.removeColumn} aria-label="${l.removeColumn} (${column + 1})"
+                <button type="button" class="remove remove-column" tabindex="-1" title="${l.removeColumn} (Alt+Delete)" aria-keyshortcuts="Alt+Delete" aria-label="${l.removeColumn} (${column + 1})"
                   ?disabled=${width <= 1} @click=${() => this.commitGrid(removeColumn(grid, column))}>${toolIcon('lucide-trash-2')}</button></div>
             </th>`)}
             <th class="tools"><button type="button" class="add add-column" title=${l.addColumn} aria-label=${l.addColumn}
@@ -420,7 +440,7 @@ export class JuelTable extends LitElement {
             <td class="tools"><button type="button" class="move-row" tabindex="-1" title=${l.moveRow} aria-label="${l.moveRow} (${i + 1})"
               ?disabled=${grid.length <= 2}
               @pointerdown=${(e: PointerEvent) => this.onHandleDown(i + 1, e)} @pointermove=${(e: PointerEvent) => this.onHandleMove(e)}
-              @pointerup=${(e: PointerEvent) => this.onHandleUp(e)} @pointercancel=${(e: PointerEvent) => this.onHandleUp(e)}>${toolIcon('lucide-grip-vertical')}</button><button type="button" class="remove remove-row" tabindex="-1" title=${l.removeRow} aria-label="${l.removeRow} (${i + 1})"
+              @pointerup=${(e: PointerEvent) => this.onHandleUp(e)} @pointercancel=${(e: PointerEvent) => this.onHandleUp(e)}>${toolIcon('lucide-grip-vertical')}</button><button type="button" class="remove remove-row" tabindex="-1" title="${l.removeRow} (Alt+Delete)" aria-keyshortcuts="Alt+Delete" aria-label="${l.removeRow} (${i + 1})"
               ?disabled=${grid.length <= 2} @click=${() => this.commitGrid(removeRow(grid, i + 1))}>${toolIcon('lucide-trash-2')}</button></td>
           </tr>`)}
         </tbody>

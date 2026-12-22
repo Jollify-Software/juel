@@ -347,6 +347,27 @@ test('match by keyboard only: the slots run down', async ({ page }) => {
     await expect(quiz(page, 'match').locator('.pool .chip')).toHaveCount(3);
 });
 
+test('match by tapping: a chip, then its slot; an answer in a slot stays when another goes past it by keyboard', async ({ page }) => {
+    const q = quiz(page, 'match'), slot = (left: string) => q.locator('.left', { hasText: left }).locator('+ .slot');
+    await q.evaluate(e => e.scrollIntoView());
+    const first = (await q.locator('.pool .chip .text').first().textContent())!.trim();
+    await q.locator('.pool .chip').first().click();
+    await expect(q.locator('.chip.picked .text')).toHaveText([first]);
+    await slot('1815').click();
+    await expect(slot('1815').locator('.chip .text')).toHaveText([first]);
+    await expect(q.locator('.chip.picked')).toHaveCount(0);
+    const next = (await q.locator('.pool .chip .text').first().textContent())!.trim();
+    await q.locator('.pool .chip').first().focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown'); // past 1815, which is answered
+    await expect(slot('1969').locator('.chip:focus .text')).toHaveText([next]);
+    await expect(slot('1815').locator('.chip .text')).toHaveText([first]);
+    // Tapped twice, it is put down again; tapped then the pool, it goes back.
+    await slot('1815').locator('.chip').click();
+    await q.locator('.pool').click({ position: { x: 3, y: 3 } });
+    await expect(slot('1815').locator('.chip')).toHaveCount(0);
+});
+
 test('match: two partners written the same count as right in either slot', async ({ page }) => {
     const result = await page.evaluate(async () => {
         const q = document.createElement('juel-quiz') as any;
