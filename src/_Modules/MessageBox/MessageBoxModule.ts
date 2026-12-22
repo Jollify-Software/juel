@@ -154,7 +154,8 @@ export namespace MessageBoxModule {
                 // primary, left-to-right, to read naturally toward the
                 // right-aligned confirm action) — so focus by role, not by
                 // "whichever juel-button happens to come first."
-                let primaryButton = msgBox.querySelector('#dialog-footer juel-button[type="primary"], #dialog-footer juel-button[type="success"]')
+                let primaryButton = msgBox.querySelector("#dialog-footer juel-button#yes")
+                    ?? msgBox.querySelector('#dialog-footer juel-button[type="primary"], #dialog-footer juel-button[type="success"]')
                     ?? msgBox.querySelector("#dialog-footer juel-button");
                 // juel-button only just connected (above), so Lit hasn't
                 // rendered its shadow DOM yet — its internal <button> (what

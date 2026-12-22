@@ -16,6 +16,11 @@ function GetLabel(args: MessageBoxArgs, name: string, label: string) {
     return EscapeHtml(value);
 }
 
+/** The button's colour: the caller's (`args.types`), else the usual one. */
+function GetType(args: MessageBoxArgs, name: string, type: string) {
+    return EscapeHtml(args.types && args.types[name] ? args.types[name] : type);
+}
+
 MessageBoxButtonStrategies[MessageBoxButtons.OK] = function(args, msgBox, resolve, reject) {
     let lbl = GetLabel(args, "ok", "OK");
     let okBtn = ElementFromHtml(`<juel-button type="primary" label="${lbl}"></juel-button>`);
@@ -62,8 +67,8 @@ MessageBoxButtonStrategies[MessageBoxButtons.Success] = function(args, msgBox, r
 MessageBoxButtonStrategies[MessageBoxButtons.YesNo] = function(args, msgBox, resolve, reject) {
     let lbl = GetLabel(args, "yes", "Yes");
     let lbl2 = GetLabel(args, "no", "No");
-    let noBtn = ElementFromHtml(`<juel-button id="no" type="danger" render-style="outline" label="${lbl2}"></juel-button>`);
-    let yesBtn = ElementFromHtml(`<juel-button id="yes" type="success" label="${lbl}"></juel-button>`);
+    let noBtn = ElementFromHtml(`<juel-button id="no" type="${GetType(args, "no", "danger")}" render-style="outline" label="${lbl2}"></juel-button>`);
+    let yesBtn = ElementFromHtml(`<juel-button id="yes" type="${GetType(args, "yes", "success")}" label="${lbl}"></juel-button>`);
     let yesClick = () => {
         resolve({ status: MessageBoxResultStatus.Yes, value: args.value });
         msgBox.remove();
@@ -81,8 +86,8 @@ MessageBoxButtonStrategies[MessageBoxButtons.YesNoCancel] = function(args, msgBo
     let lbl2 = GetLabel(args, "no", "No");
     let lbl3 = GetLabel(args, "cancel", "Cancel");
     let cancelBtn = ElementFromHtml(`<juel-button id="cancel" type="secondary" render-style="outline" label="${lbl3}"></juel-button>`);
-    let noBtn = ElementFromHtml(`<juel-button id="no" type="danger" render-style="outline" label="${lbl2}"></juel-button>`);
-    let yesBtn = ElementFromHtml(`<juel-button id="yes" type="success" label="${lbl}"></juel-button>`);
+    let noBtn = ElementFromHtml(`<juel-button id="no" type="${GetType(args, "no", "danger")}" render-style="outline" label="${lbl2}"></juel-button>`);
+    let yesBtn = ElementFromHtml(`<juel-button id="yes" type="${GetType(args, "yes", "success")}" label="${lbl}"></juel-button>`);
     let yesClick = () => {
         resolve({ status: MessageBoxResultStatus.Yes, value: args.value });
         msgBox.remove();

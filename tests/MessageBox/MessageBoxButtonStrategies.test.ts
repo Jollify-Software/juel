@@ -51,6 +51,15 @@ describe("MessageBoxButtonStrategies", () => {
         expect(cancelBtn.getAttribute("label")).toBe("Cancel");
     });
 
+    test.each([MessageBoxButtons.YesNo, MessageBoxButtons.YesNoCancel])("types gives a button its colour; without it No stays red (%s)", buttons => {
+        MessageBoxButtonStrategies[buttons](args, msgBox, resolve, reject);
+        expect([msgBox.querySelector("#yes").getAttribute("type"), msgBox.querySelector("#no").getAttribute("type")]).toEqual(["success", "danger"]);
+
+        msgBox.querySelector("#dialog-footer").innerHTML = "";
+        MessageBoxButtonStrategies[buttons]({ ...args, types: { no: "primary" } }, msgBox, resolve, reject);
+        expect([msgBox.querySelector("#yes").getAttribute("type"), msgBox.querySelector("#no").getAttribute("type")]).toEqual(["success", "primary"]);
+    });
+
     test("OKCancel: clicking cancel resolves with Cancel status", () => {
         MessageBoxButtonStrategies[MessageBoxButtons.OKCancel](args, msgBox, resolve, reject);
 

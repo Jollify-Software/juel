@@ -57,7 +57,7 @@ juel.messageBox.error(text, title?);
 juel.messageBox.success(text, title?);
 juel.messageBox.warning(text, title?);
 juel.messageBox.question(text, title?);  // Yes/No buttons
-juel.messageBox.show(args);              // full control: title, text, icon, buttons, prompt, close, labels
+juel.messageBox.show(args);              // full control: title, text, icon, buttons, prompt, close, labels, types
 ```
 
 ## `juel.toast`
