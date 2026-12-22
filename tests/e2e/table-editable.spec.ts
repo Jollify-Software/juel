@@ -62,6 +62,17 @@ test('editable table: Tab gets out of it, by way of + column, and leaves no empt
     await expect.poll(async () => (await grid(page)).length).toBe(4);
 });
 
+test('editable table: Alt+Delete takes a row away, and on a heading its column', async ({ page }) => {
+    const before = await grid(page);
+    await cell(page, 1, 1).click();
+    await page.keyboard.press('Alt+Delete');
+    expect(await grid(page)).toEqual(before.filter((_: unknown, i: number) => i !== 1));
+    expect(await focused(page)).toEqual([1, 1]);
+    await cell(page, 0, 1).click();
+    await page.keyboard.press('Alt+Delete');
+    expect((await grid(page))[0]).toEqual(['Quarter', 'Costs']);
+});
+
 test('editable table: + and − add and remove rows and columns, never the last', async ({ page }) => {
     const table = page.locator('#sales');
     await table.locator('button.add-column').click();
