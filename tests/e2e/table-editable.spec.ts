@@ -46,6 +46,22 @@ test('editable table: Tab, Shift+Tab, Enter and arrows move; Tab on the last cel
     expect((await grid(page))[4]).toEqual(['Q4', '', '']);
 });
 
+test('editable table: Tab gets out of it, by way of + column, and leaves no empty row', async ({ page }) => {
+    await cell(page, 0, 2).click();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#sales button.add-column')).toBeFocused();
+    await page.keyboard.press('Tab');
+    expect(await focused(page)).toEqual([1, 0]);
+    await cell(page, 3, 2).click();
+    await page.keyboard.press('Tab'); // a new row, empty
+    await page.keyboard.press('Enter'); // no second one
+    expect((await grid(page)).length).toBe(5);
+    await cell(page, 4, 2).click();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#sales input.cell-input:focus')).toHaveCount(0);
+    await expect.poll(async () => (await grid(page)).length).toBe(4);
+});
+
 test('editable table: + and − add and remove rows and columns, never the last', async ({ page }) => {
     const table = page.locator('#sales');
     await table.locator('button.add-column').click();
