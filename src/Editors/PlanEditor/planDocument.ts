@@ -82,7 +82,7 @@ export function translatePoints(points: string, dx: number, dy: number): string 
 
 /**
  * Moves an item by (dx, dy) in its parent's units: a rect, circle, ellipse,
- * line, polygon, polyline, text or image without a transform gets new
+ * line, polygon, polyline, text or image without a transform, or a turned rect, gets new
  * coordinates; anything else (a path, a group, a transformed shape) gets a
  * `translate()` in front of its transform, which renders the same.
  */
@@ -90,6 +90,13 @@ export function translateItem(el: Element, dx: number, dy: number): void {
     if (!dx && !dy) return;
     const plain = !el.getAttribute('transform');
     const set = (name: string, v: number) => el.setAttribute(name, fmt(v));
+    const turned = rectTurn(el);
+    if (turned?.degrees) {
+        // One turned about somewhere else (a plan from outside) is about its own middle first.
+        centreTurn(el);
+        placeRect(el, { x: num(el, 'x') + dx, y: num(el, 'y') + dy, width: num(el, 'width'), height: num(el, 'height') }, turned.degrees);
+        return;
+    }
     if (plain && ['rect', 'image', 'use'].includes(el.localName) && el.hasAttribute('x') === el.hasAttribute('y')) {
         set('x', num(el, 'x') + dx); set('y', num(el, 'y') + dy);
     } else if (plain && (el.localName === 'circle' || el.localName === 'ellipse')) {
@@ -150,12 +157,108 @@ export function snapAngle(from: Point, to: Point): Point {
     return { x: from.x + Math.round(along * Math.cos(angle) * 1000) / 1000, y: from.y + Math.round(along * Math.sin(angle) * 1000) / 1000 };
 }
 
-/** The corners and vertices an item offers to snap to, in its own (parent's) units; [] for transformed ones and paths. */
+/** `p` turned by `degrees` (clockwise on screen) about `about`. */
+export function turnPoint(p: Point, about: Point, degrees: number): Point {
+    const r = degrees * Math.PI / 180, cos = Math.cos(r), sin = Math.sin(r), dx = p.x - about.x, dy = p.y - about.y;
+    return { x: about.x + dx * cos - dy * sin, y: about.y + dx * sin + dy * cos };
+}
+
+/** An angle as 0 up to 360, to a thousandth. */
+export const wholeTurn = (degrees: number) => { const d = Math.round((((degrees % 360) + 360) % 360) * 1000) / 1000; return d === 360 ? 0 : d; };
+
+/**
+ * How a `<rect>` is turned: the degrees of its `transform="rotate(a cx cy)"` and the point it turns about; 0 for a rect
+ * with no transform. Null for any other transform, or another kind of shape.
+ */
+export function rectTurn(el: Element): { degrees: number; about: Point } | null {
+    if (el.localName !== 'rect') return null;
+    const middle = { x: num(el, 'x') + num(el, 'width') / 2, y: num(el, 'y') + num(el, 'height') / 2 };
+    const text = (el.getAttribute('transform') ?? '').trim();
+    if (!text) return { degrees: 0, about: middle };
+    const m = /^rotate\(\s*([^\s,)]+)(?:[\s,]+([^\s,)]+)[\s,]+([^\s,)]+))?\s*\)$/.exec(text);
+    if (!m) return null;
+    const [degrees, x, y] = [Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0)];
+    return [degrees, x, y].every(Number.isFinite) ? { degrees, about: { x, y } } : null;
+}
+
+/** Writes a rect's box and its turn, about its own middle (no transform when it isn't turned). */
+function placeRect(el: Element, box: { x: number; y: number; width: number; height: number }, degrees: number): void {
+    const turn = wholeTurn(degrees);
+    setAttributesOf(el, {
+        x: fmt(box.x), y: fmt(box.y), width: fmt(box.width), height: fmt(box.height),
+        transform: turn ? `rotate(${fmt(turn)} ${fmt(box.x + box.width / 2)} ${fmt(box.y + box.height / 2)})` : null,
+    });
+}
+
+/**
+ * A turned rect whose box has changed (its width, say) is written about its own middle again, looking the same: the
+ * corner that stayed in its box stays where it is on the plan.
+ */
+export function centreTurn(el: Element): void {
+    const turned = rectTurn(el);
+    if (!turned || !el.getAttribute('transform')) return;
+    const width = num(el, 'width'), height = num(el, 'height');
+    const middle = { x: num(el, 'x') + width / 2, y: num(el, 'y') + height / 2 };
+    if (Math.hypot(middle.x - turned.about.x, middle.y - turned.about.y) < 0.002) return;
+    const at = turnPoint(middle, turned.about, turned.degrees);
+    placeRect(el, { x: at.x - width / 2, y: at.y - height / 2, width, height }, turned.degrees);
+}
+
+/** A turned (or upright) rect's corner `index` dragged to `p`: the opposite corner stays put, and so does its turn. */
+export function reshapeRect(el: Element, index: number, p: Point): void {
+    const turned = rectTurn(el);
+    if (!turned) return;
+    const x = num(el, 'x'), y = num(el, 'y'), w = num(el, 'width'), h = num(el, 'height');
+    const opposite = [{ x: x + w, y: y + h }, { x, y: y + h }, { x, y }, { x: x + w, y }][index];
+    const box = rectFrom(opposite, turnPoint(p, turned.about, -turned.degrees));
+    setAttributesOf(el, { x: fmt(box.x), y: fmt(box.y), width: fmt(box.width), height: fmt(box.height) });
+    centreTurn(el);
+}
+
+/**
+ * What turning does to an item: `transform` turns the shape (a rect gets `rotate()` about its middle; a polygon's,
+ * polyline's or line's points are moved; anything else gets a `rotate()` in front of its transform); an attribute's name
+ * (`data-rotate`) keeps its angle there, in degrees clockwise, and the shape itself isn't turned; `false`: it doesn't turn.
+ */
+export type TurnBy = 'transform' | false | (string & {});
+
+/** An item's angle: a rect's turn, or its attribute's. 0 for a shape whose points were moved. */
+export function turnOf(el: Element, by: TurnBy): number {
+    if (!by) return 0;
+    return wholeTurn(by === 'transform' ? rectTurn(el)?.degrees ?? 0 : num(el, by));
+}
+
+/** Turns an item by `degrees` (clockwise) about a point in its parent's units. One that doesn't turn (`by` false) only moves round it. */
+export function turnItem(el: Element, degrees: number, about: Point, by: TurnBy = 'transform'): void {
+    if (!degrees) return;
+    const rect = rectTurn(el);
+    if (rect) {
+        const width = num(el, 'width'), height = num(el, 'height');
+        const middle = turnPoint({ x: num(el, 'x') + width / 2, y: num(el, 'y') + height / 2 }, rect.about, rect.degrees);
+        const at = turnPoint(middle, about, degrees);
+        placeRect(el, { x: at.x - width / 2, y: at.y - height / 2, width, height }, rect.degrees + (by === 'transform' ? degrees : 0));
+    } else if (!el.getAttribute('transform') && (el.localName === 'circle' || el.localName === 'ellipse' && by !== 'transform')) {
+        const at = turnPoint({ x: num(el, 'cx'), y: num(el, 'cy') }, about, degrees);
+        setAttributesOf(el, { cx: fmt(at.x), cy: fmt(at.y) });
+    } else if (!el.getAttribute('transform') && el.localName === 'line') {
+        const a = turnPoint({ x: num(el, 'x1'), y: num(el, 'y1') }, about, degrees), b = turnPoint({ x: num(el, 'x2'), y: num(el, 'y2') }, about, degrees);
+        setAttributesOf(el, { x1: fmt(a.x), y1: fmt(a.y), x2: fmt(b.x), y2: fmt(b.y) });
+    } else if (!el.getAttribute('transform') && (el.localName === 'polygon' || el.localName === 'polyline')) {
+        el.setAttribute('points', formatPoints(parsePoints(el.getAttribute('points') ?? '').map(p => turnPoint(p, about, degrees))));
+    } else {
+        const rest = el.getAttribute('transform');
+        el.setAttribute('transform', `rotate(${fmt(degrees)} ${fmt(about.x)} ${fmt(about.y)})${rest ? ` ${rest}` : ''}`);
+    }
+    if (by && by !== 'transform') setAttributesOf(el, { [by]: turnOf(el, by) + degrees ? fmt(wholeTurn(turnOf(el, by) + degrees)) : null });
+}
+
+/** The corners and vertices an item offers to snap to, in its parent's units (a turned rect's where they are); [] for other transformed ones and paths. */
 export function cornersOf(el: Element): Point[] {
-    if (el.getAttribute('transform')) return [];
+    const turned = rectTurn(el);
+    if (el.getAttribute('transform') && !turned) return [];
     const n = (name: string) => Number(el.getAttribute(name) ?? 0) || 0;
     switch (el.localName) {
-        case 'rect': { const x = n('x'), y = n('y'), w = n('width'), h = n('height'); return [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }]; }
+        case 'rect': { const x = n('x'), y = n('y'), w = n('width'), h = n('height'); const box = [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }]; return turned?.degrees ? box.map(p => turnPoint(p, turned.about, turned.degrees)) : box; }
         case 'line': return [{ x: n('x1'), y: n('y1') }, { x: n('x2'), y: n('y2') }];
         case 'polygon': case 'polyline': return parsePoints(el.getAttribute('points') ?? '');
         case 'circle': case 'ellipse': return [{ x: n('cx'), y: n('cy') }];

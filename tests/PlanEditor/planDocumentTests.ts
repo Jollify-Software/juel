@@ -1,4 +1,4 @@
-import { ensureIds, levelOf, parsePlan, planBounds, planItems, planLevels, serializePlan, setAttributesOf, snapTo, translateItem, translatePoints } from '../../src/Editors/PlanEditor/planDocument';
+import { centreTurn, ensureIds, levelOf, parsePlan, planBounds, planItems, planLevels, rectTurn, reshapeRect, serializePlan, setAttributesOf, snapTo, translateItem, translatePoints, turnItem, turnOf } from '../../src/Editors/PlanEditor/planDocument';
 
 const plan = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 440">
   <defs><pattern id="hatch"/></defs>
@@ -49,7 +49,14 @@ describe('planDocument', () => {
         expect(text.getAttribute('x')).toBe('100');
         ground.setAttribute('transform', 'rotate(10)');
         translateItem(ground, 3, 4);
-        expect([ground.getAttribute('x'), ground.getAttribute('transform')]).toEqual(['20', 'translate(3 4) rotate(10)']);
+        // A rect turned about somewhere else (here the origin) is written about its own middle: its corner (20, 20) turned 10°, then moved.
+        const corner = cornersOf(ground)[0], r = 10 * Math.PI / 180;
+        expect(corner.x).toBeCloseTo(20 * Math.cos(r) - 20 * Math.sin(r) + 3, 2);
+        expect(corner.y).toBeCloseTo(20 * Math.sin(r) + 20 * Math.cos(r) + 4, 2);
+        expect(turnOf(ground, 'transform')).toBe(10);
+        hall.setAttribute('transform', 'skewX(10)');
+        translateItem(hall, 3, 4);
+        expect(hall.getAttribute('transform')).toBe('translate(3 4) skewX(10)');
         expect(translatePoints('0 0, 10 10', 1, 1)).toBe('1,1 11,11');
     });
 
@@ -95,6 +102,8 @@ describe('planDocument: drawing', () => {
         const [rect, poly, turned] = Array.from(root.children);
         expect(cornersOf(rect)).toEqual([{ x: 10, y: 10 }, { x: 110, y: 10 }, { x: 110, y: 60 }, { x: 10, y: 60 }]);
         expect(cornersOf(poly)).toHaveLength(3);
+        expect(cornersOf(turned)).toHaveLength(4);
+        turned.setAttribute('transform', 'skewX(5)');
         expect(cornersOf(turned)).toEqual([]);
         expect(nearestPoint(cornersOf(rect), { x: 107, y: 12 }, 5)).toEqual({ x: 110, y: 10 });
         expect(nearestPoint(cornersOf(rect), { x: 60, y: 30 }, 5)).toBeUndefined();
@@ -118,5 +127,75 @@ describe('planDocument: drawing', () => {
         expect(one.getAttribute('data-fixture')).toBe('level');
         containerFor(root, -1);
         expect(Array.from(root.children).map(g => g.getAttribute('data-level'))).toEqual(['-1', '0', '1', '2']);
+    });
+});
+
+describe('planDocument: turning', () => {
+    const one = (markup: string) => planItems(parsePlan(`<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`))[0];
+    const box = (el: Element) => ['x', 'y', 'width', 'height'].map(n => Number(el.getAttribute(n)));
+    const near = (a: { x: number; y: number }, x: number, y: number) => { expect(a.x).toBeCloseTo(x, 1); expect(a.y).toBeCloseTo(y, 1); };
+
+    test('a rect keeps its box and gets a rotate about its middle; back at 0 it has none', () => {
+        const r = one('<rect x="0" y="0" width="40" height="20"/>');
+        turnItem(r, 30, { x: 20, y: 10 });
+        expect(box(r)).toEqual([0, 0, 40, 20]);
+        expect(r.getAttribute('transform')).toBe('rotate(30 20 10)');
+        turnItem(r, 340, { x: 20, y: 10 });
+        expect(turnOf(r, 'transform')).toBe(10);
+        turnItem(r, -10, { x: 20, y: 10 });
+        expect(r.hasAttribute('transform')).toBe(false);
+    });
+
+    test('about another point (turned with others) its middle goes round too', () => {
+        const r = one('<rect x="90" y="-10" width="20" height="20"/>');
+        turnItem(r, 90, { x: 0, y: 0 });
+        expect(box(r)).toEqual([-10, 90, 20, 20]);
+        expect(turnOf(r, 'transform')).toBe(90);
+    });
+
+    test('points are moved; a circle goes round; an attribute holds the angle; what does not turn only moves', () => {
+        const p = one('<polyline points="0,0 10,0"/>');
+        turnItem(p, 90, { x: 0, y: 0 });
+        expect(p.getAttribute('points')).toBe('0,0 0,10');
+        const m = one('<circle cx="10" cy="0" r="2" data-rotate="350"/>');
+        turnItem(m, 90, { x: 0, y: 0 }, 'data-rotate');
+        expect([m.getAttribute('cx'), m.getAttribute('cy'), m.getAttribute('data-rotate')]).toEqual(['0', '10', '80']);
+        turnItem(m, -80, { x: 0, y: 10 }, 'data-rotate');
+        expect(m.hasAttribute('data-rotate')).toBe(false);
+        const trees = one('<rect x="10" y="-5" width="10" height="10"/>');
+        turnItem(trees, 90, { x: 0, y: 0 }, false);
+        expect(trees.hasAttribute('transform')).toBe(false);
+        expect(box(trees)).toEqual([-5, 10, 10, 10]);
+        const path = one('<path d="M0 0H9" transform="scale(2)"/>');
+        turnItem(path, 45, { x: 1, y: 2 });
+        expect(path.getAttribute('transform')).toBe('rotate(45 1 2) scale(2)');
+    });
+
+    test('a turned rect moves as drawn, and offers its corners where they are', () => {
+        const r = one('<rect x="0" y="0" width="40" height="20" transform="rotate(90 20 10)"/>');
+        translateItem(r, 5, -5);
+        expect(box(r)).toEqual([5, -5, 40, 20]);
+        expect(r.getAttribute('transform')).toBe('rotate(90 25 5)');
+        const [a, , c] = cornersOf(r);
+        near(a, 35, -15); near(c, 15, 25);
+    });
+
+    test('a corner dragged keeps the opposite one, and the turn', () => {
+        const r = one('<rect x="0" y="0" width="40" height="20" transform="rotate(30 20 10)"/>');
+        const before = cornersOf(r)[0];
+        reshapeRect(r, 2, { x: 60, y: 50 });
+        const after = cornersOf(r);
+        near(after[0], before.x, before.y); near(after[2], 60, 50);
+        expect(turnOf(r, 'transform')).toBe(30);
+    });
+
+    test('a new width keeps the corner in its box where it is', () => {
+        const r = one('<rect x="0" y="0" width="40" height="20" transform="rotate(30 20 10)"/>');
+        const before = cornersOf(r)[0];
+        setAttributesOf(r, { width: '80' });
+        centreTurn(r);
+        near(cornersOf(r)[0], before.x, before.y);
+        const { about } = rectTurn(r)!, [x, y, w, h] = box(r);
+        near(about, x + w / 2, y + h / 2);
     });
 });

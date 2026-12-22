@@ -440,3 +440,95 @@ test('plan editor: two fingers pinch to zoom and pan, and undo what the first fi
     // …and the page was told: the last selection-changed names nothing.
     await expect(page.locator('#log')).toHaveText('selected: (none)');
 });
+
+/** The turn handle's centre on screen. */
+const turnHandle = (page: Page) => page.evaluate(() => {
+    const r = document.getElementById('plan')!.shadowRoot!.querySelector('.turn-handle')?.getBoundingClientRect();
+    return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
+});
+/** Drags the turn handle `degrees` round `about` (screen), as a hand would. */
+async function dragTurn(page: Page, about: { x: number; y: number }, degrees: number) {
+    const from = (await turnHandle(page))!;
+    const at = (d: number) => { const r = d * Math.PI / 180, x = from.x - about.x, y = from.y - about.y; return { x: about.x + x * Math.cos(r) - y * Math.sin(r), y: about.y + x * Math.sin(r) + y * Math.cos(r) }; };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 6; i++) { const p = at(degrees * i / 6); await page.mouse.move(p.x, p.y); }
+}
+
+test('plan editor: the turn handle turns a rect about its middle, shows the angle, and is one undo step', async ({ page }) => {
+    await open(page);
+    expect(await turnHandle(page)).toBeNull();
+    const stairs = await centre(page, 'stairs');
+    await page.mouse.click(stairs.x, stairs.y);
+    await dragTurn(page, stairs, 40);
+    await expect(page.locator('#plan .turn-label')).toHaveText('40°');
+    await page.mouse.up();
+    await expect(page.locator('#log')).toHaveText('selected: stairs');
+    expect(await attr(page, 'stairs', 'transform')).toBe('rotate(40 110 330)');
+    expect(await attr(page, 'stairs', 'width')).toBe('60');
+    // The handle has gone round with it: another drag carries on from there, and settles on the quarter turn nearby.
+    await dragTurn(page, stairs, 48);
+    await page.mouse.up();
+    expect(await attr(page, 'stairs', 'transform')).toBe('rotate(90 110 330)');
+    await page.keyboard.press('Control+z');
+    expect(await attr(page, 'stairs', 'transform')).toBe('rotate(40 110 330)');
+    await page.keyboard.press('Control+z');
+    expect(await attr(page, 'stairs', 'transform')).toBeNull();
+});
+
+test('plan editor: Shift turns by 15° steps; a press on the handle alone changes nothing', async ({ page }) => {
+    await open(page);
+    const stairs = await centre(page, 'stairs');
+    await page.mouse.click(stairs.x, stairs.y);
+    const h = (await turnHandle(page))!;
+    await page.mouse.click(h.x, h.y);
+    expect(await selection(page)).toEqual(['stairs']);
+    expect(await page.evaluate(() => (document.getElementById('plan') as any).canUndo)).toBe(false);
+    await page.keyboard.down('Shift');
+    await dragTurn(page, stairs, 34);
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    expect(await attr(page, 'stairs', 'transform')).toBe('rotate(30 110 330)');
+});
+
+test('plan editor: a turned rect still moves on the grid and reshapes from its corners', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => { const e = document.getElementById('plan') as any; e.select(['stairs']); e.turn(['stairs'], 30); });
+    expect(await page.evaluate(() => (document.getElementById('plan') as any).turnOf('stairs'))).toBe(30);
+    await page.locator('#plan').focus();
+    await page.keyboard.press('ArrowRight');
+    expect(await attr(page, 'stairs', 'transform')).toBe('rotate(30 130 330)');
+    expect(await page.locator('#plan rect.handle').count()).toBe(4);
+    const corner = (i: number) => page.evaluate(i => { const r = document.getElementById('plan')!.shadowRoot!.querySelector(`[data-handle="${i}"]`)!.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, i);
+    const fixed = await corner(0), grabbed = await corner(2);
+    await page.keyboard.down('Alt');
+    await page.mouse.move(grabbed.x, grabbed.y);
+    await page.mouse.down();
+    await page.mouse.move(grabbed.x + 30, grabbed.y + 25, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up('Alt');
+    const after = await corner(0), moved = await corner(2);
+    expect(Math.hypot(after.x - fixed.x, after.y - fixed.y)).toBeLessThan(1);
+    expect(Math.hypot(moved.x - grabbed.x - 30, moved.y - grabbed.y - 25)).toBeLessThan(1);
+    expect(await page.evaluate(() => (document.getElementById('plan') as any).turnOf('stairs'))).toBe(30);
+});
+
+test('plan editor: several shapes turn together about their middle; a circle has no handle unless the app says how it turns', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => { const e = document.getElementById('plan') as any; e.select(['hall', 'gallery']); });
+    await page.evaluate(() => { (document.getElementById('plan') as any).turn(['hall', 'gallery'], 90); });
+    // Hall (60..260, 60..380) and gallery (260..540, 60..380) about (300, 220): hall's middle (160, 220) goes to (300, 80).
+    expect(await attr(page, 'hall', 'transform')).toBe('rotate(90 300 80)');
+    expect(await attr(page, 'gallery', 'transform')).toBe('rotate(90 300 320)');
+    await page.evaluate(() => {
+        const e = document.getElementById('plan') as any;
+        e.svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><circle id="model" data-fixture="model" cx="100" cy="100" r="10"/></svg>';
+    });
+    await page.evaluate(() => (document.getElementById('plan') as any).select(['model']));
+    expect(await turnHandle(page)).toBeNull();
+    await page.evaluate(() => { (document.getElementById('plan') as any).turnsBy = (a: Record<string, string>) => a['data-fixture'] === 'model' ? 'data-rotate' : 'transform'; });
+    await dragTurn(page, await centre(page, 'model'), 60);
+    await page.mouse.up();
+    expect(await attr(page, 'model', 'data-rotate')).toBe('60');
+    expect(await attr(page, 'model', 'transform')).toBeNull();
+});

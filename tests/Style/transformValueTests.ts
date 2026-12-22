@@ -20,6 +20,7 @@ describe('readTransform', () => {
         expect(readTransform({ transform: 'rotate(-3deg) scale(1.1) skewX(5deg)' })).toMatchObject({ skewX: '5deg', skewY: '', other: 'rotate(-3deg) scale(1.1)' });
         expect(readTransform({ transform: 'skew(10deg, 20deg)' })).toMatchObject({ skewX: '10deg', skewY: '20deg', other: '' });
         expect(readTransform({ transform: 'skew(10deg)' })).toMatchObject({ skewX: '10deg', skewY: '', other: '' });
+        expect(readTransform({ transform: 'skew(calc(var(--progress, 0) * 5deg), 10deg)' })).toMatchObject({ skewX: 'calc(var(--progress, 0) * 5deg)', skewY: '10deg', other: '' });
         expect(readTransform({ transform: 'none' })).toMatchObject({ other: '', skewX: '' });
         expect(readTransform({ transform: 'var(--spin)' })).toMatchObject({ other: 'var(--spin)' });
     });

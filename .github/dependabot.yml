@@ -16,6 +16,10 @@ updates:
         update-types: [version-update:semver-major]
       - dependency-name: animejs
         update-types: [version-update:semver-major]
+      # 1.4.14 throws on an unknown dialect, and Parcel's own @mischnic/json-sourcemap 0.1.1 always passes one, so the
+      # build fails ("Undefined dialect json specified", #155). Take this out when Parcel has moved on.
+      - dependency-name: "@lezer/lr"
+        versions: [">=1.4.14"]
 
   - package-ecosystem: github-actions
     directory: /
