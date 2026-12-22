@@ -532,3 +532,15 @@ test('plan editor: several shapes turn together about their middle; a circle has
     expect(await attr(page, 'model', 'data-rotate')).toBe('60');
     expect(await attr(page, 'model', 'transform')).toBeNull();
 });
+
+test('plan editor: the handles are the same size on screen after a zoom and a Fit', async ({ page }) => {
+    await open(page);
+    const size = () => page.evaluate(() => Math.round(document.getElementById('plan')!.shadowRoot!.querySelector('.handle')!.getBoundingClientRect().width));
+    await page.evaluate(() => (document.getElementById('plan') as any).select(['hall']));
+    await page.waitForTimeout(100);
+    const was = await size();
+    await page.evaluate(() => (document.getElementById('plan') as any).zoom(0.05));
+    await expect.poll(size).toBe(was);
+    await page.evaluate(() => (document.getElementById('plan') as any).fit());
+    await expect.poll(size).toBe(was);
+});

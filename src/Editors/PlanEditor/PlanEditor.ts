@@ -207,7 +207,16 @@ export class JuelPlanEditor extends LitElement {
             this.draft = null;
             this.snapMark = null;
         }
+        // The handles and marks are sized in screen pixels, measured before this view was drawn: after a Fit, a zoom or a
+        // new size on the page they were as big as the old view made them (159 px, or 1), until the next change.
+        const perPixel = this.perPixel();
+        if (Math.abs(perPixel - this.drawnPerPixel) > perPixel * 0.01) {
+            this.drawnPerPixel = perPixel;
+            void Promise.resolve().then(() => this.requestUpdate());
+        }
     }
+    /** Plan units per screen pixel when the handles were last drawn. */
+    private drawnPerPixel = 0;
 
     // --- the document ----------------------------------------------------
 
