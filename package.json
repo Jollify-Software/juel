@@ -46,7 +46,7 @@
     "examples": "parcel build examples/_TS/example.ts --no-optimize --no-scope-hoist --no-cache && node tools/copy-to-examples.mjs example.js",
     "check": "tsc --noEmit -p .",
     "test": "jest",
-    "test:browser:build": "parcel build tests/browser/files-contract.ts --no-optimize --no-scope-hoist --no-cache",
+    "test:browser:build": "parcel build tests/browser/files-contract.ts --target default --no-optimize --no-scope-hoist --no-cache",
     "test:browser": "npm run test:browser:build && npm run pdfjs && playwright test",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix"

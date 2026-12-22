@@ -81,7 +81,7 @@ export function readTransform(declarations: Record<string, string | undefined>):
                 else if (lower === 'skewx' && !parts.skewX) parts.skewX = args;
                 else if (lower === 'skewy' && !parts.skewY) parts.skewY = args;
                 else if (lower === 'skew' && !parts.skewX && !parts.skewY) {
-                    const [a, b] = args.split(',').map(s => s.trim());
+                    const [a, b] = splitTopLevel(args, ',');
                     parts.skewX = a;
                     if (b && !/^0[a-z]*$/i.test(b)) parts.skewY = b;
                 } else other.push(`${name}(${args})`);
