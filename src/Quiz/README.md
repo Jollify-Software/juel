@@ -17,7 +17,8 @@ The plan is `jollify/QUIZ-PLAN.md`. Q1 built the choice kind; Q2 adds sort and m
 </juel-quiz>
 ```
 
-- **The question** is the first child that isn't a list or a `<blockquote>`.
+- **The question** is the first child that isn't a list or a `<blockquote>`. A picture in it (`<img>`) stands on a line of its own,
+  at most `--quiz-picture-height` tall (default `10em`).
 - **The items** are the `<li>`s of the first `<ul>`/`<ol>` child, in source order.
 - **The explanation** (optional) is a `<blockquote>` child, shown in the answer dialog.
 - **The answer key** is `data-answer`: comma-separated 0-based indices into the source order.

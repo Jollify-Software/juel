@@ -21,6 +21,8 @@ export const QuizStyles = css`
     .question { font-weight: 600; margin: 0 0 var(--quiz-gap); }
     .question > :first-child { margin-top: 0; }
     .question > :last-child { margin-bottom: 0; }
+    /* A picture in the question stands on a line of its own, no taller than leaves room for the answers. */
+    .question img { display: block; max-width: 100%; max-height: var(--quiz-picture-height, 10em); width: auto; height: auto; margin: 0 0 var(--quiz-gap); }
     /* Check and OK are the buttons everyone presses: at least 44 px tall, a comfortable touch target. */
     juel-button.check, juel-button.ok { --button-min-height: 44px; }
     /* Check and Reset take the quiz's text size: juel-button's words are otherwise 1rem whatever the quiz's size. */
