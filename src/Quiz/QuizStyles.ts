@@ -21,6 +21,8 @@ export const QuizStyles = css`
     .question { font-weight: 600; margin: 0 0 var(--quiz-gap); }
     .question > :first-child { margin-top: 0; }
     .question > :last-child { margin-bottom: 0; }
+    /* A picture in the question stands on a line of its own, no taller than leaves room for the answers. */
+    .question img { display: block; max-width: 100%; max-height: var(--quiz-picture-height, 10em); width: auto; height: auto; margin: 0 0 var(--quiz-gap); }
     /* Check and OK are the buttons everyone presses: at least 44 px tall, a comfortable touch target. */
     juel-button.check, juel-button.ok { --button-min-height: 44px; }
     /* Check and Reset take the quiz's text size: juel-button's words are otherwise 1rem whatever the quiz's size. */
@@ -81,6 +83,11 @@ export const QuizStyles = css`
 
     /* Match: each left entry with a slot beside it for one partner. */
     .pairs { display: grid; grid-template-columns: minmax(6em, max-content) 1fr; gap: var(--quiz-gap); margin: 0 0 var(--quiz-gap); align-items: center; }
+    /* The pool stands beside the pairs where there's room for both, so Check isn't pushed off the foot of a slide;
+       above them, as sort's is, where there isn't (a phone). */
+    .board.match { display: flex; flex-wrap: wrap; gap: var(--quiz-gap); margin: 0 0 var(--quiz-gap); }
+    .board.match .pool { flex: 1 1 10em; min-width: 10em; box-sizing: border-box; margin: 0; align-content: flex-start; }
+    .board.match .pairs { flex: 1 1 13em; margin: 0; }
     .pair { display: contents; }
     .left { font-weight: 600; }
     .left > p { margin: 0; }

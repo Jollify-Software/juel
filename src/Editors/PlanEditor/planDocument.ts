@@ -252,6 +252,148 @@ export function turnItem(el: Element, degrees: number, about: Point, by: TurnBy 
     if (by && by !== 'transform') setAttributesOf(el, { [by]: turnOf(el, by) + degrees ? fmt(wholeTurn(turnOf(el, by) + degrees)) : null });
 }
 
+/**
+ * Curved sides. A polygon or polyline can say in an attribute how far each side curves: one number a side, in the order its
+ * points go, 0 straight. It's how far the side's middle stands off the straight line as a share of half that line (1 a half
+ * circle, the most); above 0 curves to the left of the way the points go, as seen on the plan. Parterre's `data-bulge`.
+ */
+export function bulgesOf(el: Element, name: string): number[] {
+    const count = parsePoints(el.getAttribute('points') ?? '').length - (el.localName === 'polygon' ? 0 : 1);
+    const said = (el.getAttribute(name) ?? '').split(/[\s,]+/).filter(Boolean).map(Number);
+    return Array.from({ length: Math.max(count, 0) }, (_, i) => Number.isFinite(said[i]) ? Math.max(-1, Math.min(1, said[i])) : 0);
+}
+
+/** Writes the sides' curves; with every side straight the attribute goes. */
+export function setBulges(el: Element, name: string, bulges: number[]): void {
+    setAttributesOf(el, { [name]: bulges.some(b => fmt(b) !== '0' && fmt(b) !== '-0') ? bulges.map(b => fmt(b).replace(/^-0$/, '0')).join(' ') : null });
+}
+
+/** The points along one side, its first end first and its last left out: just that end when it's straight, else pieces of at most 6 degrees. */
+export function sidePoints(a: Point, b: Point, bulge: number): Point[] {
+    const chord = Math.hypot(b.x - a.x, b.y - a.y);
+    if (Math.abs(bulge) < 1e-3 || chord < 1e-9) return [a];
+    const dx = (b.x - a.x) / chord, dy = (b.y - a.y) / chord, way = Math.sign(bulge);
+    const rise = Math.abs(bulge) * chord / 2, radius = (chord * chord / 4 + rise * rise) / (2 * rise), half = 2 * Math.atan(Math.abs(bulge));
+    const pieces = Math.max(Math.ceil(2 * half / (Math.PI / 30) - 1e-9), 2);
+    return Array.from({ length: pieces }, (_, k) => {
+        if (!k) return a;
+        const angle = -half + 2 * half * k / pieces;
+        const along = chord / 2 + radius * Math.sin(angle), off = (rise - radius + radius * Math.cos(angle)) * way;
+        return { x: a.x + dx * along + dy * off, y: a.y + dy * along - dx * off };
+    });
+}
+
+/** A polygon's or polyline's outline with its curved sides drawn out. */
+export function curvedPoints(points: Point[], bulges: number[], closed: boolean): Point[] {
+    return points.flatMap((a, i) => i === points.length - 1 && !closed ? [a] : sidePoints(a, points[(i + 1) % points.length], bulges[i] ?? 0));
+}
+
+/** The middle of a side, on its curve. */
+export function sideMiddle(a: Point, b: Point, bulge: number): Point {
+    return { x: (a.x + b.x) / 2 + (b.y - a.y) / 2 * bulge, y: (a.y + b.y) / 2 - (b.x - a.x) / 2 * bulge };
+}
+
+/** How far a side curves for its middle to stand level with `p`: at most a half circle either way. */
+export function bulgeTo(a: Point, b: Point, p: Point): number {
+    const chord2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+    if (chord2 < 1e-9) return 0;
+    const off = (p.x - (a.x + b.x) / 2) * (b.y - a.y) - (p.y - (a.y + b.y) / 2) * (b.x - a.x);
+    return Math.max(-1, Math.min(1, 2 * off / chord2));
+}
+
+/** The curves after a point is put on side `index`, `share` (0 to 1) of the way along it: the two halves keep the line it had. */
+export function splitBulge(bulges: number[], index: number, share: number): number[] {
+    const angle = Math.atan(bulges[index] ?? 0);
+    return [...bulges.slice(0, index), Math.tan(angle * share), Math.tan(angle * (1 - share)), ...bulges.slice(index + 1)];
+}
+
+/** The curves after point `index` goes: the two sides that met there are one straight one (an open line's end takes its side with it). */
+export function dropBulge(bulges: number[], index: number, closed: boolean): number[] {
+    const next = [...bulges];
+    if (!closed && (index === 0 || index === bulges.length)) { next.splice(index === 0 ? 0 : index - 1, 1); return next; }
+    next.splice(index, 1);
+    next[index === 0 ? next.length - 1 : index - 1] = 0;
+    return next;
+}
+
+/** Which way a mirror swaps: `x` left and right, `y` top and bottom. */
+export type MirrorAxis = 'x' | 'y';
+
+/**
+ * Mirrors an item about a point in its parent's units. A rect stays a rect, turned the other way; a polygon's, polyline's
+ * or line's points move; a circle, a picture and words only change places (words aren't written backwards); a path or a
+ * group gets a mirroring `matrix()` in front of its transform. An angle kept in an attribute (`by`) is mirrored there, and
+ * the sides' curves (in the attribute `curves` names) bend the other way.
+ */
+export function mirrorItem(el: Element, about: Point, axis: MirrorAxis, by: TurnBy = 'transform', curves?: string): void {
+    const flip = (p: Point): Point => axis === 'x' ? { x: 2 * about.x - p.x, y: p.y } : { x: p.x, y: 2 * about.y - p.y };
+    const plain = !el.getAttribute('transform'), rect = rectTurn(el), at = (x: string, y: string) => flip({ x: num(el, x), y: num(el, y) });
+    if (rect) {
+        const width = num(el, 'width'), height = num(el, 'height');
+        const middle = flip(turnPoint({ x: num(el, 'x') + width / 2, y: num(el, 'y') + height / 2 }, rect.about, rect.degrees));
+        placeRect(el, { x: middle.x - width / 2, y: middle.y - height / 2, width, height }, -rect.degrees);
+    } else if (plain && (el.localName === 'circle' || el.localName === 'ellipse')) {
+        const c = at('cx', 'cy');
+        setAttributesOf(el, { cx: fmt(c.x), cy: fmt(c.y) });
+    } else if (plain && el.localName === 'line') {
+        const a = at('x1', 'y1'), b = at('x2', 'y2');
+        setAttributesOf(el, { x1: fmt(a.x), y1: fmt(a.y), x2: fmt(b.x), y2: fmt(b.y) });
+    } else if (plain && (el.localName === 'polygon' || el.localName === 'polyline')) {
+        el.setAttribute('points', formatPoints(parsePoints(el.getAttribute('points') ?? '').map(flip)));
+        if (curves && el.hasAttribute(curves)) setBulges(el, curves, bulgesOf(el, curves).map(b => -b));
+    } else if (plain && el.localName === 'image') {
+        const width = num(el, 'width'), height = num(el, 'height'), c = flip({ x: num(el, 'x') + width / 2, y: num(el, 'y') + height / 2 });
+        setAttributesOf(el, { x: fmt(c.x - width / 2), y: fmt(c.y - height / 2) });
+    } else if (plain && el.localName === 'text') {
+        const p = at('x', 'y'), anchor = el.getAttribute('text-anchor') ?? 'start';
+        setAttributesOf(el, { x: fmt(p.x), y: fmt(p.y), ...(axis === 'x' && anchor !== 'middle' ? { 'text-anchor': anchor === 'end' ? null : 'end' } : {}) });
+    } else {
+        const rest = el.getAttribute('transform');
+        el.setAttribute('transform', `matrix(${axis === 'x' ? `-1 0 0 1 ${fmt(2 * about.x)} 0` : `1 0 0 -1 0 ${fmt(2 * about.y)}`})${rest ? ` ${rest}` : ''}`);
+    }
+    if (by && by !== 'transform') {
+        const next = wholeTurn(axis === 'x' ? -turnOf(el, by) : 180 - turnOf(el, by));
+        setAttributesOf(el, { [by]: next ? fmt(next) : null });
+    }
+}
+
+/**
+ * Gives `copies` (already in `root`, each still with the id of what it was copied from) ids and names of their own. `names`
+ * are the attributes that name a shape: one that was the shape's id is the new id, any other gets the next free number
+ * (`hall`: `hall-2`). In `refersBy` attributes (lists of names, a `#` in front or not) a copy that named another of the
+ * copies names the new one; a name from outside them stays.
+ */
+export function renameCopies(root: Element, copies: Element[], names: string[] = [], refersBy: string[] = []): void {
+    const others = Array.from(root.querySelectorAll('*')).filter(e => !copies.some(c => c.contains(e)));
+    const ids = new Set(others.map(e => e.id).filter(Boolean));
+    const used = new Set(others.flatMap(e => names.map(n => e.getAttribute(n) ?? '')).filter(Boolean));
+    const now = new Map<string, string>();
+    let n = 1;
+    for (const el of copies) {
+        // Ids inside a group: only one shape may have each.
+        for (const inner of Array.from(el.querySelectorAll('[id]'))) if (ids.has(inner.id)) inner.removeAttribute('id'); else ids.add(inner.id);
+        const was = el.id;
+        while (ids.has(`p${n}`) || used.has(`p${n}`)) n++;
+        const id = `p${n}`;
+        ids.add(id);
+        el.setAttribute('id', id);
+        for (const name of names) {
+            const value = el.getAttribute(name);
+            if (!value) continue;
+            let next = value === was ? id : value;
+            const base = value.replace(/-\d+$/, '');
+            for (let k = 2; used.has(next); k++) next = `${base}-${k}`;
+            used.add(next);
+            if (next !== value) now.set(value, next);
+            el.setAttribute(name, next);
+        }
+    }
+    for (const el of copies) for (const name of refersBy) {
+        const value = el.getAttribute(name);
+        if (value) el.setAttribute(name, value.split(/([\s,]+)/).map(w => w.startsWith('#') ? `#${now.get(w.slice(1)) ?? w.slice(1)}` : now.get(w) ?? w).join(''));
+    }
+}
+
 /** The corners and vertices an item offers to snap to, in its parent's units (a turned rect's where they are); [] for other transformed ones and paths. */
 export function cornersOf(el: Element): Point[] {
     const turned = rectTurn(el);

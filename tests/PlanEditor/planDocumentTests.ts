@@ -1,4 +1,4 @@
-import { centreTurn, ensureIds, levelOf, parsePlan, planBounds, planItems, planLevels, rectTurn, reshapeRect, serializePlan, setAttributesOf, snapTo, translateItem, translatePoints, turnItem, turnOf } from '../../src/Editors/PlanEditor/planDocument';
+import { bulgesOf, bulgeTo, centreTurn, curvedPoints, dropBulge, ensureIds, levelOf, mirrorItem, parsePlan, planBounds, planItems, planLevels, rectTurn, renameCopies, reshapeRect, serializePlan, setAttributesOf, setBulges, sideMiddle, sidePoints, snapTo, splitBulge, translateItem, translatePoints, turnItem, turnOf } from '../../src/Editors/PlanEditor/planDocument';
 
 const plan = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 440">
   <defs><pattern id="hatch"/></defs>
@@ -197,5 +197,90 @@ describe('planDocument: turning', () => {
         near(cornersOf(r)[0], before.x, before.y);
         const { about } = rectTurn(r)!, [x, y, w, h] = box(r);
         near(about, x + w / 2, y + h / 2);
+    });
+});
+
+describe('mirroring and copying', () => {
+    const el = (markup: string) => parsePlan(`<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`).children[0];
+    const says = (e: Element, ...names: string[]) => names.map(n => e.getAttribute(n));
+
+    test('a rect changes places and turns the other way; twice is where it began', () => {
+        const r = el('<rect x="10" y="0" width="40" height="20" transform="rotate(30 30 10)"/>');
+        mirrorItem(r, { x: 100, y: 0 }, 'x');
+        expect(says(r, 'x', 'y', 'width', 'height', 'transform')).toEqual(['150', '0', '40', '20', 'rotate(330 170 10)']);
+        mirrorItem(r, { x: 100, y: 0 }, 'x');
+        expect(says(r, 'x', 'y', 'transform')).toEqual(['10', '0', 'rotate(30 30 10)']);
+    });
+
+    test('points, a circle, words and a path', () => {
+        const about = { x: 50, y: 50 };
+        const p = el('<polygon points="0,0 10,0 0,20"/>'); mirrorItem(p, about, 'y');
+        expect(p.getAttribute('points')).toBe('0,100 10,100 0,80');
+        const c = el('<circle cx="10" cy="20" r="5" data-rotate="30"/>'); mirrorItem(c, about, 'x', 'data-rotate');
+        expect(says(c, 'cx', 'cy', 'data-rotate')).toEqual(['90', '20', '330']);
+        mirrorItem(c, about, 'y', 'data-rotate');
+        expect(says(c, 'cy', 'data-rotate')).toEqual(['80', '210']);
+        const t = el('<text x="10" y="20">Way in</text>'); mirrorItem(t, about, 'x');
+        expect(says(t, 'x', 'text-anchor', 'transform')).toEqual(['90', 'end', null]);
+        const d = el('<path d="M0 0h10" transform="translate(5 5)"/>'); mirrorItem(d, about, 'x');
+        expect(d.getAttribute('transform')).toBe('matrix(-1 0 0 1 100 0) translate(5 5)');
+    });
+
+    test('copies get ids and names of their own, and name each other', () => {
+        const root = parsePlan(`<svg xmlns="http://www.w3.org/2000/svg"><rect id="p1" data-id="p1"/><rect id="b" data-id="hall"/><rect id="c" data-id="hall-2"/><rect id="d" data-between="hall p1, yard" data-href="#hall"/></svg>`);
+        const copies = Array.from(root.children).filter(e => e.id !== 'c').map(e => root.appendChild(e.cloneNode(true)) as Element);
+        renameCopies(root, copies, ['data-id'], ['data-between', 'data-href']);
+        expect(copies.map(e => [e.id, e.getAttribute('data-id')])).toEqual([['p2', 'p2'], ['p3', 'hall-3'], ['p4', null]]);
+        expect(says(copies[2], 'data-between', 'data-href')).toEqual(['hall-3 p2, yard', '#hall-3']);
+        expect(says(root.children[3], 'data-between')).toEqual(['hall p1, yard']);
+    });
+});
+
+describe('curved sides', () => {
+    const el = (markup: string) => parsePlan(`<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`).firstElementChild!;
+    const a = { x: 0, y: 0 }, b = { x: 100, y: 0 };
+    const near = (p: { x: number; y: number }, x: number, y: number) => { expect(p.x).toBeCloseTo(x, 6); expect(p.y).toBeCloseTo(y, 6); };
+
+    test('one number a side, clamped, missing ones straight; none left takes the attribute away', () => {
+        const p = el('<polygon points="0,0 100,0 100,80" data-bulge="0.5, -3"/>');
+        expect(bulgesOf(p, 'data-bulge')).toEqual([0.5, -1, 0]);
+        expect(bulgesOf(el('<polyline points="0,0 100,0 100,80" data-bulge="x 1 1"/>'), 'data-bulge')).toEqual([0, 1]);
+        setBulges(p, 'data-bulge', [0, -0, 0.25]);
+        expect(p.getAttribute('data-bulge')).toBe('0 0 0.25');
+        setBulges(p, 'data-bulge', [0, -0, 0]);
+        expect(p.hasAttribute('data-bulge')).toBe(false);
+    });
+
+    test('a half circle to the left of the way the points go, in pieces of 6 degrees; a drag gives the same number back', () => {
+        const side = sidePoints(a, b, 1);
+        expect(side.length).toBe(30);
+        near(side[0], 0, 0);
+        near(side[15], 50, -50);
+        for (const p of side) expect(Math.hypot(p.x - 50, p.y)).toBeCloseTo(50, 6);
+        near(sideMiddle(a, b, 1), 50, -50);
+        near(sideMiddle(a, b, -0.4), 50, 20);
+        expect(bulgeTo(a, b, { x: 70, y: 20 })).toBeCloseTo(-0.4, 6);
+        expect(bulgeTo(a, b, { x: 50, y: -500 })).toBe(1);
+        expect(sidePoints(a, b, 0)).toEqual([a]);
+        expect(curvedPoints([a, b, { x: 100, y: 80 }], [0, 0], false)).toEqual([a, b, { x: 100, y: 80 }]);
+    });
+
+    test('a point put on a curve leaves its line as it was; one taken away leaves a straight side', () => {
+        const [first, second] = splitBulge([1], 0, 0.5), top = { x: 50, y: -50 };
+        for (const p of [...sidePoints(a, top, first), ...sidePoints(top, b, second)]) expect(Math.hypot(p.x - 50, p.y)).toBeCloseTo(50, 6);
+        expect(splitBulge([0.2, 0, 0.3], 1, 0.5)).toEqual([0.2, 0, 0, 0.3]);
+        expect(dropBulge([1, 2, 3, 4], 0, true)).toEqual([2, 3, 0]);
+        expect(dropBulge([1, 2, 3, 4], 2, true)).toEqual([1, 0, 4]);
+        expect(dropBulge([1, 2, 3], 0, false)).toEqual([2, 3]);
+        expect(dropBulge([1, 2, 3], 3, false)).toEqual([1, 2]);
+        expect(dropBulge([1, 2, 3], 1, false)).toEqual([0, 3]);
+    });
+
+    test('a mirror bends them the other way, and a turn leaves them', () => {
+        const p = el('<polygon points="0,0 100,0 100,80" data-bulge="0.5 0 -0.2"/>');
+        turnItem(p, 90, { x: 0, y: 0 });
+        expect(p.getAttribute('data-bulge')).toBe('0.5 0 -0.2');
+        mirrorItem(p, { x: 0, y: 0 }, 'x', 'transform', 'data-bulge');
+        expect(p.getAttribute('data-bulge')).toBe('-0.5 0 0.2');
     });
 });

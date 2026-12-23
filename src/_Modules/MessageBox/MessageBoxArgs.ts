@@ -9,6 +9,11 @@ export interface MessageBoxArgs {
     close?: boolean;
     buttons?: MessageBoxButtons;
     labels?: { [id: string]: string };
+    /**
+     * A button's colour, by the same names as `labels` (`{ no: "primary" }`), as `<juel-button type>` takes it.
+     * YesNo's and YesNoCancel's "no" is red ("danger") unless given: right for "Delete", wrong for a second good choice.
+     */
+    types?: { [id: string]: string };
     icon?: MessageBoxIcon;
     prompt?: MessageBoxPrompt;
     attr?: { [id: string]: string };

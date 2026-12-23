@@ -3,16 +3,19 @@ import { customElement, property, query, state } from 'lit/decorators';
 import { unsafeSVG } from 'lit/directives/unsafe-svg';
 import { HistoryController } from '../../_Base/HistoryController';
 import {
-    attributesOf, centreTurn, containerFor, cornersOf, ensureIds, formatPoints, isLevelGroup, levelOf, nearestEdge, nearestPoint,
-    parsePlan, parsePoints, planBounds, planItems, rectFrom, rectTurn, reshapeRect, serializePlan, setAttributesOf, snapAngle, snapTo,
-    SvgNs, translateItem, turnItem, turnOf, turnPoint, wholeTurn, type Point, type TurnBy,
+    attributesOf, bulgesOf, bulgeTo, centreTurn, containerFor, cornersOf, curvedPoints, dropBulge, ensureIds, formatPoints, isLevelGroup, levelOf,
+    mirrorItem, nearestEdge, nearestPoint, parsePlan, parsePoints, planBounds, planItems, rectFrom, rectTurn, renameCopies, reshapeRect, serializePlan,
+    setAttributesOf, setBulges, sideMiddle, sidePoints, snapAngle, snapTo, splitBulge, SvgNs, translateItem, turnItem, turnOf, turnPoint, wholeTurn, type MirrorAxis, type Point, type TurnBy,
 } from './planDocument';
 
 /** A rectangle in plan units. */
 interface Box { x: number; y: number; width: number; height: number }
 
 /** What a click or drag does: pick and move, or draw a shape of that kind. */
-export type PlanTool = 'select' | 'rect' | 'polygon' | 'polyline' | 'circle' | 'point';
+export type PlanTool = 'select' | 'rect' | 'polygon' | 'polyline' | 'circle' | 'point' | 'underlay' | 'measure';
+
+/** A picture under the plan to trace over (`underlay`): its address, where it lies in plan units, and how strongly it shows (0 to 1, 1 by default). */
+export interface PlanUnderlay { href: string; x: number; y: number; width: number; height: number; opacity?: number }
 
 /**
  * A placeholder the app shows on the plan for a shape that isn't in it yet (an app's
@@ -24,11 +27,18 @@ export type PlanTool = 'select' | 'rect' | 'polygon' | 'polyline' | 'circle' | '
 export interface PlanGhost { id: string; cx: number; cy: number; r: number; level?: number; label?: string; attributes?: Record<string, string> }
 
 /** Why the plan changed (`plan-changed`'s `reason`). */
-export type PlanChangeReason = 'move' | 'delete' | 'attributes' | 'draw' | 'reshape' | 'turn' | 'undo' | 'redo';
+export type PlanChangeReason = 'move' | 'delete' | 'attributes' | 'draw' | 'reshape' | 'turn' | 'copy' | 'mirror' | 'undo' | 'redo';
+
+/** What Copy took: the shapes' own markup, for every plan editor on the page, and where they were last put (each paste there steps on). */
+let clipboard: { shapes: string[]; editor: unknown; level: number; steps: number } | null = null;
 
 /** How close (screen px) a point must be to a corner to snap to it, or to a handle or edge to pick it. */
 const SnapPx = 8;
 const HandlePx = 9;
+/** A side shorter than this on screen (px) has no handle to curve it by, unless it's curved already: its corners need the room. */
+const CurveSidePx = 48;
+/** How near straight (screen px) a side being curved settles on straight. */
+const CurveSettlePx = 5;
 /** The turn handle: how far outside the selection it stands, and how close a press must be (a finger's too), in screen px. */
 const TurnGapPx = 26, TurnGrabPx = 14;
 /** How near a quarter turn (degrees) a turn settles on it. */
@@ -69,6 +79,15 @@ const TurnSettle = 3;
  *   gets `transform="rotate(a cx cy)"` about its middle and keeps its own width and height; a polygon's, polyline's and
  *   line's points move. `turnsBy(attributes, kind)` says otherwise for a shape: the name of an attribute that holds its
  *   angle (a model's `data-rotate`), or `false` for one that doesn't turn (a circle, unless told).
+ * - **Curved sides:** where `curvesBy(attributes, kind)` names an attribute, a polygon or polyline has a round handle in the
+ *   middle of each side too: drag it out to curve the side (at most a half circle; it settles on straight nearby, Alt turns
+ *   that off), Alt+click it for a straight side. The attribute holds one number a side (see `bulgesOf`).
+ * - **Copies:** `copy()` (Ctrl+C), `cut()` (Ctrl+X) and `paste()` (Ctrl+V, `canPaste`) on this storey, another, or another
+ *   plan editor on the page; `duplicate()` (Ctrl+D). A copy on the same storey stands two grid steps right and down, on
+ *   another in the same place. `names` are the attributes that name a shape (an app's `data-id`): a copy gets one of its own;
+ *   `refersBy` are those that say another's name: copied together, they name each other's copies.
+ * - **Mirror:** `mirror('x')` swaps left and right, `mirror('y')` top and bottom, about the selection's middle.
+ *   `mirrorsBy(attributes, kind, axis)` returns the attributes that change with it (a side's name, say).
  * - **History:** `undo()` / `redo()` (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z), its own, like
  *   `juel-markdown-editor`'s; `canUndo` / `canRedo`; `history-changed` bubbles.
  * - **API:** `selection` (ids), `select(ids)`, `setAttributes(ids, { name: value | null })`,
@@ -80,6 +99,10 @@ const TurnSettle = 3;
  * - **Plan style:** `planStyle`, CSS for the plan's own shapes on screen only, nested in the
  *   drawing (`[data-fixture="room"]:not([fill]) { fill: #e8e8e8 }`): a look for shapes the
  *   file leaves unstyled, never written to `svg`.
+ * - **Underlay:** `underlay` (`PlanUnderlay`), a picture under the grid and the plan to trace over: not part of `svg`,
+ *   not pickable, not in the history. Two tools go with it. `underlay`: a drag moves the picture, the arrow keys nudge it (a
+ *   tenth of a grid step; Shift: a whole one), and `underlay-changed` `{ underlay }` says where it is now. `measure`: two
+ *   ends, by a drag or two clicks, with no snapping, fire `measured` `{ from, to, length }` in plan units; nothing is drawn.
  * - **Ghosts:** `ghosts` (`PlanGhost[]`), dashed placeholders an app shows for shapes it would
  *   place itself; pressing one draws it into the plan and drags it (`ghost-drawn` `{ ghost, id }`).
  * - **Events:** `plan-changed` `{ svg, reason }` after each change you make;
@@ -95,6 +118,7 @@ export class JuelPlanEditor extends LitElement {
         svg.view { width: 100%; height: 100%; display: block; user-select: none; cursor: default; }
         :host([drawing]) svg.view, :host([drawing]) .doc * { cursor: crosshair; }
         :host([panning]) svg.view { cursor: grab; }
+        :host([placing]) svg.view, :host([placing]) .doc * { cursor: move; }
         .grid-minor { stroke: var(--plan-grid, rgba(0, 0, 0, .08)); }
         .grid-major { stroke: var(--plan-grid-major, rgba(0, 0, 0, .18)); }
         .doc * { cursor: pointer; }
@@ -104,6 +128,7 @@ export class JuelPlanEditor extends LitElement {
             stroke-width: 1.5; vector-effect: non-scaling-stroke; }
         .draft.open { fill: none; }
         .handle { fill: #fff; stroke: var(--juel-accent, #3b6fd8); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: all; cursor: move; }
+        .curve-handle { cursor: grab; }
         .turn-stem { stroke: var(--juel-accent, #3b6fd8); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
         .turn-handle { cursor: grab; }
         .turn-label { fill: var(--juel-accent, #3b6fd8); stroke: var(--plan-background, var(--juel-surface, #fff)); paint-order: stroke;
@@ -140,10 +165,22 @@ export class JuelPlanEditor extends LitElement {
      * of `svg`. A presentation attribute (`fill="…"`) loses to it, so say `:not([fill])`.
      */
     @property({ attribute: false }) planStyle = '';
+    /** A picture under the plan to trace over (see `PlanUnderlay`); null for none. The `underlay` tool moves it. */
+    @property({ attribute: false }) underlay: PlanUnderlay | null = null;
     /** Placeholders for shapes the app would place itself (see `PlanGhost`): pressing one draws it. */
     @property({ attribute: false }) ghosts: PlanGhost[] = [];
     /** How a shape turns, from its attributes and kind (`rect`, `circle`…): see `TurnBy`. A circle doesn't, unless this says so. */
     @property({ attribute: false }) turnsBy: (attributes: Record<string, string>, kind: string) => TurnBy = (_, kind) => kind === 'circle' ? false : 'transform';
+
+    /** The attribute that holds a polygon's or polyline's curved sides, from its attributes and kind; undefined (as every shape is, unless this says so) for straight sides only. */
+    @property({ attribute: false }) curvesBy: (attributes: Record<string, string>, kind: string) => string | undefined = () => undefined;
+
+    /** The attributes that name a shape: a copy gets names of its own (see `renameCopies`). */
+    @property({ attribute: false }) names: string[] = [];
+    /** The attributes that say other shapes' names, one or a list, with a `#` in front or not. */
+    @property({ attribute: false }) refersBy: string[] = [];
+    /** What a mirror changes among a shape's attributes, besides its geometry and its angle; null removes one. */
+    @property({ attribute: false }) mirrorsBy: (attributes: Record<string, string>, kind: string, axis: MirrorAxis) => Record<string, string | null> = () => ({});
 
     @state() private view: Box = { x: 0, y: 0, width: 1000, height: 1000 };
     @state() private selected: string[] = [];
@@ -165,11 +202,13 @@ export class JuelPlanEditor extends LitElement {
     private history?: HistoryController<string>;
     private spaceDown = false;
     private gesture?: {
-        kind: 'move' | 'pan' | 'box' | 'draw' | 'handle' | 'turn';
+        kind: 'move' | 'pan' | 'box' | 'draw' | 'handle' | 'turn' | 'underlay';
         start: Point; last: { dx: number; dy: number }; moved: boolean; screen: { x: number; y: number };
         additive: boolean; before: string[]; handle?: number;
         /** A move that began on a ghost: the ghost's id (committed as one 'draw'). */
         ghost?: string;
+        /** The underlay as it was when a drag of it began. */
+        underlay?: PlanUnderlay;
         /** A turn: what it's about, where the handle was, the angle it began from, how far it has come, and the shapes as they were. */
         turn?: { centre: Point; handle: Point; from: number; by: number; were: Map<string, Element> };
     };
@@ -191,6 +230,8 @@ export class JuelPlanEditor extends LitElement {
         this.removeEventListener('keyup', this.onKeyup);
     }
 
+    protected willUpdate(): void { this.drawCurves(); }
+
     get selection(): string[] { return [...this.selected]; }
     get canUndo(): boolean { return !!this.history?.canUndo; }
     get canRedo(): boolean { return !!this.history?.canRedo; }
@@ -203,7 +244,8 @@ export class JuelPlanEditor extends LitElement {
             if (style) style.textContent = this.planStyle ? `.doc { ${this.planStyle} }` : '';
         }
         if (changed.has('tool')) {
-            this.toggleAttribute('drawing', this.tool !== 'select');
+            this.toggleAttribute('drawing', this.tool !== 'select' && this.tool !== 'underlay');
+            this.toggleAttribute('placing', this.tool === 'underlay');
             this.draft = null;
             this.snapMark = null;
         }
@@ -242,7 +284,38 @@ export class JuelPlanEditor extends LitElement {
         if (!this.shell) return this.svg;
         const root = this.shell.cloneNode(false) as Element;
         for (const node of Array.from(this.docGroup.childNodes)) root.appendChild(root.ownerDocument.importNode(node, true));
+        for (const drawn of Array.from(root.querySelectorAll(DrawnCurve))) drawn.remove();
         return serializePlan(root);
+    }
+
+    /** The attribute a shape's curved sides are in, when it can have them. */
+    private curvesOf(el: Element): string | undefined {
+        return el.localName === 'polygon' || el.localName === 'polyline' ? this.curvesBy(attributesOf(el), el.localName) : undefined;
+    }
+
+    /**
+     * Draws curved sides. SVG draws a polygon's sides straight, so a curved one gets a `<set>` that gives its outline on
+     * screen: its own `points` stay its corners, and its look, its place among the others and being picked stay its own.
+     * `serialize` leaves the `<set>` out.
+     */
+    private drawCurves() {
+        if (!this.docGroup) return;
+        for (const el of this.items()) {
+            if (el.localName !== 'polygon' && el.localName !== 'polyline') continue;
+            const name = this.curvesOf(el), drawn = el.querySelector(`:scope > ${DrawnCurve}`);
+            const to = name && el.hasAttribute(name) ? formatPoints(this.outlineOf(el, name)) : '';
+            if ((drawn?.getAttribute('to') ?? '') === to) continue;
+            drawn?.remove();
+            if (!to) continue;
+            const set = document.createElementNS(SvgNs, 'set');
+            setAttributesOf(set, { 'data-drawn-curve': 'true', attributeName: 'points', to, begin: '0s' });
+            el.appendChild(set);
+        }
+    }
+
+    /** A polygon's or polyline's outline, its curved sides drawn out, in its own units. */
+    private outlineOf(el: Element, name: string): Point[] {
+        return curvedPoints(parsePoints(el.getAttribute('points') ?? ''), bulgesOf(el, name), el.localName === 'polygon');
     }
 
     /** Undo/redo: adopt `text` without a new history, keeping the view. */
@@ -377,6 +450,70 @@ export class JuelPlanEditor extends LitElement {
         this.commit('delete');
     }
 
+    /** The selected shapes, in the plan's own order. */
+    private picked(): Element[] { return this.items().filter(e => this.selected.includes(e.id)); }
+
+    get canPaste(): boolean { return !!clipboard && !this.readonly; }
+
+    /** Copies the selection, for `paste()` here or in another plan editor on the page. False when nothing is selected. */
+    copy(): boolean {
+        const shapes = this.picked();
+        if (!shapes.length) return false;
+        const text = new XMLSerializer();
+        clipboard = { shapes: shapes.map(e => text.serializeToString(e)), editor: this, level: this.level, steps: 0 };
+        this.requestUpdate();
+        return true;
+    }
+
+    cut() {
+        if (!this.readonly && this.copy()) this.deleteSelection();
+    }
+
+    /** Puts what was copied on the storey shown, selected: one history entry. */
+    paste() {
+        if (!clipboard || this.readonly) return;
+        const same = clipboard.editor === this && clipboard.level === this.level;
+        clipboard = { ...clipboard, editor: this, level: this.level, steps: same ? clipboard.steps + 1 : 0 };
+        this.putCopies(clipboard.shapes, clipboard.steps);
+    }
+
+    /** A copy of the selection beside it, selected: one history entry. What was copied before stays copied. */
+    duplicate() {
+        if (this.readonly || !this.selected.length) return;
+        const text = new XMLSerializer();
+        this.putCopies(this.picked().map(e => text.serializeToString(e)), 1);
+    }
+
+    private putCopies(shapes: string[], steps: number) {
+        const container = containerFor(this.docGroup, this.level), by = Math.max(this.grid, 1) * 2 * steps;
+        const copies = shapes.map(shape => {
+            const el = document.importNode(new DOMParser().parseFromString(shape, 'image/svg+xml').documentElement, true);
+            // Its storey is where it's put, as a new shape's is.
+            setAttributesOf(el, { 'data-level': container === this.docGroup && this.level !== 0 ? String(this.level) : null });
+            container.appendChild(el);
+            translateItem(el, by, by);
+            return el;
+        });
+        renameCopies(this.docGroup, copies, this.names, this.refersBy);
+        this.selected = copies.map(e => e.id);
+        this.applyLevelStyle();
+        this.commit('copy');
+        this.fireSelection();
+    }
+
+    /** Mirrors the selection about its middle: `x` swaps left and right, `y` top and bottom. One history entry. */
+    mirror(axis: MirrorAxis) {
+        const els = this.picked(), centre = this.middleOf(els);
+        if (this.readonly || !centre) return;
+        for (const el of els) {
+            const changes = this.mirrorsBy(attributesOf(el), el.localName, axis);
+            mirrorItem(el, centre, axis, this.turnBy(el), this.curvesOf(el));
+            setAttributesOf(el, changes);
+        }
+        this.commit('mirror');
+        this.fireSelection();
+    }
+
     undo() {
         if (!this.history?.canUndo) return;
         this.history.undo();
@@ -408,6 +545,7 @@ export class JuelPlanEditor extends LitElement {
         let box: Box = planBounds(this.shell);
         const content = this.items().map(e => this.boxOf(e)).filter((b): b is Box => !!b);
         if (content.length) box = union([box, ...content]);
+        if (this.underlay) box = union([box, this.underlay]);
         const margin = Math.max(box.width, box.height) * 0.04;
         this.view = { x: box.x - margin, y: box.y - margin, width: box.width + margin * 2, height: box.height + margin * 2 };
     }
@@ -438,8 +576,11 @@ export class JuelPlanEditor extends LitElement {
     private boxOf(el: Element): Box | null {
         const shape = el as SVGGraphicsElement;
         if (typeof shape.getBBox !== 'function') return null;
-        let b: DOMRect;
-        try { b = shape.getBBox(); } catch { return null; }
+        let b: Box;
+        const curves = this.curvesOf(el);
+        // A curved outline is measured from its points: what's on screen may be a frame behind.
+        if (curves && el.hasAttribute(curves)) b = rectOf(this.outlineOf(el, curves));
+        else try { b = shape.getBBox(); } catch { return null; }
         const m = this.toDocMatrix(el);
         if (!m) return { x: b.x, y: b.y, width: b.width, height: b.height };
         const corners = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]]
@@ -623,8 +764,10 @@ export class JuelPlanEditor extends LitElement {
         }
     }
 
-    /** The selected shape's handles, in plan units: corners, points, a radius. */
-    private handles(): Point[] {
+    /** The selected shape's handles, in plan units: corners, points, a radius; then each side's middle, where its sides can curve (null for one too short). */
+    private handles(): Point[] { return this.allHandles().filter((h): h is Point => !!h); }
+
+    private allHandles(): (Point | null)[] {
         if (this.selected.length !== 1 || this.readonly) return [];
         const el = this.item(this.selected[0]);
         if (!el || (el.getAttribute('transform') && !rectTurn(el)) || (el.parentElement && (el.parentElement as Element) !== this.docGroup && !isLevelGroup(el.parentElement))) return [];
@@ -634,7 +777,30 @@ export class JuelPlanEditor extends LitElement {
             const n = (a: string) => Number(el.getAttribute(a) ?? 0) || 0;
             return [toPlan({ x: n('cx') + n('r'), y: n('cy') })];
         }
-        return ['rect', 'polygon', 'polyline', 'line'].includes(el.localName) ? cornersOf(el).map(toPlan) : [];
+        const corners = ['rect', 'polygon', 'polyline', 'line'].includes(el.localName) ? cornersOf(el) : [], curves = this.curvesOf(el);
+        if (!curves) return corners.map(toPlan);
+        const least = CurveSidePx * this.perPixel();
+        const middles = bulgesOf(el, curves).map((bulge, i) => {
+            const a = corners[i], b = corners[(i + 1) % corners.length], from = toPlan(a), to = toPlan(b);
+            return bulge || Math.hypot(to.x - from.x, to.y - from.y) >= least ? toPlan(sideMiddle(a, b, bulge)) : null;
+        });
+        return [...corners.map(toPlan), ...middles];
+    }
+
+    /** Which side's curve a handle is for; -1 for a corner's or a point's. */
+    private curveSide(el: Element, index: number): number {
+        return this.curvesOf(el) ? Math.max(index - cornersOf(el).length, -1) : -1;
+    }
+
+    /** A side's curve handle dragged to `p` (plan units). */
+    private curveTo(el: Element, side: number, p: Point, settle: boolean) {
+        const name = this.curvesOf(el)!, m = this.toDocMatrix(el.parentElement!);
+        const local = m ? new DOMPoint(p.x, p.y).matrixTransform(m.inverse()) : p;
+        const points = cornersOf(el), a = points[side], b = points[(side + 1) % points.length], bulges = bulgesOf(el, name);
+        const bulge = Math.round(bulgeTo(a, b, { x: local.x, y: local.y }) * 100) / 100;
+        const off = Math.abs(bulge) * Math.hypot(b.x - a.x, b.y - a.y) / 2 * (m ? Math.hypot(m.a, m.b) : 1);
+        bulges[side] = settle && off <= CurveSettlePx * this.perPixel() ? 0 : bulge;
+        setBulges(el, name, bulges);
     }
 
     /** A handle dragged to `p` (plan units): the shape follows. */
@@ -659,7 +825,7 @@ export class JuelPlanEditor extends LitElement {
     /** The handle under a point (plan units), or -1. */
     private handleAt(p: Point): number {
         const tolerance = HandlePx * this.perPixel();
-        return this.handles().findIndex(h => Math.hypot(h.x - p.x, h.y - p.y) <= tolerance);
+        return this.allHandles().findIndex(h => !!h && Math.hypot(h.x - p.x, h.y - p.y) <= tolerance);
     }
 
     /** Whether a press at `p` is on the turn handle (a corner's handle nearer the pointer wins). */
@@ -693,7 +859,9 @@ export class JuelPlanEditor extends LitElement {
             return;
         } else if (this.tool !== 'select') {
             if (this.readonly) return;
-            this.pointerDraw(e, raw, base);
+            if (this.tool === 'underlay') { if (this.underlay) this.gesture = { kind: 'underlay', ...base, underlay: this.underlay }; }
+            else if (this.tool === 'measure') this.pointerMeasure(raw, base);
+            else this.pointerDraw(e, raw, base);
         } else if (!this.readonly && this.ghostAt(e.target)) {
             const ghost = this.ghostAt(e.target)!;
             this.drawGhost(ghost);
@@ -708,9 +876,17 @@ export class JuelPlanEditor extends LitElement {
             if (handle >= 0 && el) {
                 // Alt+click on a polygon's or polyline's point removes it (keeping three, or two).
                 if (e.altKey && (el.localName === 'polygon' || el.localName === 'polyline')) {
-                    const points = parsePoints(el.getAttribute('points') ?? '');
-                    if (points.length > (el.localName === 'polygon' ? 3 : 2)) {
+                    const points = parsePoints(el.getAttribute('points') ?? ''), curves = this.curvesOf(el), side = this.curveSide(el, handle);
+                    if (side >= 0) {
+                        const bulges = bulgesOf(el, curves!);
+                        if (!bulges[side]) return;
+                        bulges[side] = 0;
+                        setBulges(el, curves!, bulges);
+                        this.commit('reshape');
+                    } else if (points.length > (el.localName === 'polygon' ? 3 : 2)) {
+                        const bulges = curves && dropBulge(bulgesOf(el, curves), handle, el.localName === 'polygon');
                         points.splice(handle, 1);
+                        if (bulges) setBulges(el, curves!, bulges);
                         el.setAttribute('points', formatPoints(points));
                         this.commit('reshape');
                     }
@@ -739,6 +915,7 @@ export class JuelPlanEditor extends LitElement {
         this.gesture = undefined;
         if (g && this.serialize() !== this.known) this.restore(this.known);
         if (g && (g.kind === 'move' || g.kind === 'handle' || g.kind === 'turn')) this.history?.discardPreview();
+        if (g?.underlay) this.underlay = g.underlay;
         if (g) this.select(g.before);
         this.marquee = null;
         this.snapMark = null;
@@ -760,6 +937,27 @@ export class JuelPlanEditor extends LitElement {
         const dx = (was.mid.x - next.mid.x) * per / f, dy = (was.mid.y - next.mid.y) * per / f;
         this.view = { x: at.x + (v.x - at.x) / f + dx, y: at.y + (v.y - at.y) / f + dy, width: v.width / f, height: v.height / f };
         this.pinch = next;
+    }
+
+    /** A press with the measure tool: the first end, or, after a click there, the second. */
+    private pointerMeasure(raw: Point, base: Omit<NonNullable<JuelPlanEditor['gesture']>, 'kind'>) {
+        const from = this.draft?.points[0];
+        if (from) { this.finishMeasure(from, raw); return; }
+        this.draft = { points: [raw], cursor: raw };
+        this.gesture = { kind: 'draw', ...base };
+    }
+
+    /** Both ends are known: `measured`. Two ends in one place measure nothing. */
+    private finishMeasure(from: Point, to: Point) {
+        const length = Math.hypot(to.x - from.x, to.y - from.y);
+        if (length < this.perPixel()) return;
+        this.draft = null;
+        this.dispatchEvent(new CustomEvent('measured', { detail: { from, to, length }, bubbles: true, composed: true }));
+    }
+
+    /** The underlay was moved by hand. */
+    private underlayMoved() {
+        this.dispatchEvent(new CustomEvent('underlay-changed', { detail: { underlay: this.underlay }, bubbles: true, composed: true }));
     }
 
     /** A press with a drawing tool: a rect or circle starts, a polygon or polyline gets a point, a point is made. */
@@ -798,7 +996,9 @@ export class JuelPlanEditor extends LitElement {
             if (this.draft && (this.tool === 'polygon' || this.tool === 'polyline')) {
                 const pts = this.draft.points;
                 this.draft = { ...this.draft, cursor: this.snapPoint(raw, e, pts[pts.length - 1]) };
-            } else if (this.tool !== 'select') {
+            } else if (this.tool === 'measure') {
+                if (this.draft) this.draft = { ...this.draft, cursor: raw };
+            } else if (this.tool !== 'select' && this.tool !== 'underlay') {
                 this.snapPoint(raw, e);
             }
             return;
@@ -813,6 +1013,15 @@ export class JuelPlanEditor extends LitElement {
             this.marquee = { x: Math.min(g.start.x, raw.x), y: Math.min(g.start.y, raw.y), width: Math.abs(raw.x - g.start.x), height: Math.abs(raw.y - g.start.y) };
             return;
         }
+        if (g.kind === 'underlay') {
+            const was = g.underlay!;
+            this.underlay = { ...was, x: was.x + raw.x - g.start.x, y: was.y + raw.y - g.start.y };
+            return;
+        }
+        if (g.kind === 'draw' && this.tool === 'measure') {
+            this.draft = { points: [g.start], cursor: raw };
+            return;
+        }
         if (g.kind === 'draw') {
             this.draft = { points: [g.start], cursor: this.snapPoint(raw, e, g.start) };
             return;
@@ -820,8 +1029,9 @@ export class JuelPlanEditor extends LitElement {
         if (g.kind === 'handle') {
             const el = this.item(this.selected[0]);
             if (!el) return;
-            const p = this.snapPoint(raw, e, undefined, el);
-            this.moveHandle(el, g.handle!, p);
+            const side = this.curveSide(el, g.handle!);
+            if (side >= 0) this.curveTo(el, side, raw, !e.altKey);
+            else this.moveHandle(el, g.handle!, this.snapPoint(raw, e, undefined, el));
             this.revision++;
             this.history?.preview(this.serialize());
             return;
@@ -863,6 +1073,9 @@ export class JuelPlanEditor extends LitElement {
             if (g.turn!.by) { this.commit('turn'); this.fireSelection(); } else this.history?.discardPreview();
             this.revision++;
         }
+        if (g.kind === 'underlay') { if (g.moved) this.underlayMoved(); return; }
+        // A click is the first end only: the next one is the other.
+        if (g.kind === 'draw' && this.tool === 'measure') { if (g.moved) this.finishMeasure(g.start, this.draft?.cursor ?? g.start); return; }
         if (g.kind === 'draw') this.finishDrag(g.start, g.moved ? this.draft?.cursor ?? g.start : undefined);
         if (g.kind === 'box') {
             const m = this.marquee;
@@ -903,12 +1116,29 @@ export class JuelPlanEditor extends LitElement {
         const m = this.toDocMatrix(el.parentElement!)?.inverse();
         const raw = this.toPlan(e.clientX, e.clientY);
         const local = m ? new DOMPoint(raw.x, raw.y).matrixTransform(m) : raw;
-        const points = parsePoints(el.getAttribute('points') ?? '');
-        const edge = nearestEdge(points, el.localName === 'polygon', { x: local.x, y: local.y }, SnapPx * this.perPixel());
-        if (!edge) return;
+        const points = parsePoints(el.getAttribute('points') ?? ''), closed = el.localName === 'polygon', curves = this.curvesOf(el);
+        const p = { x: local.x, y: local.y }, near = SnapPx * this.perPixel(), bulges = curves ? bulgesOf(el, curves) : [];
+        // On a curved side the point goes on the curve, which keeps its line either side of it (so no snapping).
+        for (let side = 0; side < bulges.length; side++) {
+            if (!bulges[side]) continue;
+            const b = points[(side + 1) % points.length], line = [...sidePoints(points[side], b, bulges[side]), b], on = nearestEdge(line, false, p, near);
+            if (!on) continue;
+            const from = line[on.index], to = line[on.index + 1];
+            const share = (on.index + Math.hypot(on.at.x - from.x, on.at.y - from.y) / Math.hypot(to.x - from.x, to.y - from.y)) / (line.length - 1);
+            if (share < 0.02 || share > 0.98) return;
+            points.splice(side + 1, 0, on.at);
+            el.setAttribute('points', formatPoints(points));
+            setBulges(el, curves!, splitBulge(bulges, side, share));
+            this.commit('reshape');
+            return;
+        }
+        const edge = nearestEdge(points, closed, p, near);
+        // The straight line under a curved side isn't there to be pressed.
+        if (!edge || bulges[edge.index]) return;
         const step = this.snap && !e.altKey ? this.grid : 0;
         points.splice(edge.index + 1, 0, { x: snapTo(edge.at.x, step), y: snapTo(edge.at.y, step) });
         el.setAttribute('points', formatPoints(points));
+        if (curves) setBulges(el, curves, splitBulge(bulges, edge.index, 0.5));
         this.commit('reshape');
     };
 
@@ -923,7 +1153,7 @@ export class JuelPlanEditor extends LitElement {
         const mod = e.ctrlKey || e.metaKey;
         if (e.key === ' ' && !this.spaceDown) { this.spaceDown = true; this.toggleAttribute('panning', true); e.preventDefault(); return; }
         if (this.draft) {
-            if (e.key === 'Enter') { e.preventDefault(); this.finishDraft(); return; }
+            if (e.key === 'Enter') { e.preventDefault(); if (this.tool !== 'measure') this.finishDraft(); return; }
             if (e.key === 'Escape') { this.draft = null; this.snapMark = null; return; }
             if (e.key === 'Backspace' || e.key === 'Delete') {
                 e.preventDefault();
@@ -935,12 +1165,24 @@ export class JuelPlanEditor extends LitElement {
         if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) this.redo(); else this.undo(); return; }
         if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); this.redo(); return; }
         if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); this.select(this.pickable().map(el => el.id)); return; }
+        if (mod && !e.shiftKey && !e.altKey) {
+            const key = e.key.toLowerCase();
+            if (this.selected.length && 'cxd'.includes(key)) { e.preventDefault(); if (key === 'c') this.copy(); else if (key === 'x') this.cut(); else this.duplicate(); return; }
+            if (key === 'v' && this.canPaste) { e.preventDefault(); this.paste(); return; }
+        }
         if (e.key === 'Escape') { this.select([]); return; }
         if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); this.deleteSelection(); return; }
         if (e.key === '+' || e.key === '=') { this.zoom(1.25); return; }
         if (e.key === '-') { this.zoom(0.8); return; }
         if (e.key === '0') { this.fit(); return; }
         const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+        if (arrows[e.key] && this.tool === 'underlay' && this.underlay && !this.readonly) {
+            e.preventDefault();
+            const step = Math.max(this.grid, 1) / (e.shiftKey ? 1 : 10), [dx, dy] = arrows[e.key];
+            this.underlay = { ...this.underlay, x: this.underlay.x + dx * step, y: this.underlay.y + dy * step };
+            this.underlayMoved();
+            return;
+        }
         if (arrows[e.key] && this.selected.length && !this.readonly) {
             e.preventDefault();
             const step = (this.snap && this.grid > 0 ? this.grid : 1) * (e.shiftKey ? 10 : 1);
@@ -962,6 +1204,8 @@ export class JuelPlanEditor extends LitElement {
             <svg class="view" viewBox="${v.x} ${v.y} ${v.width} ${v.height}" preserveAspectRatio="xMidYMid meet"
                 @pointerdown=${this.onPointerDown} @pointermove=${this.onPointerMove} @pointerup=${this.onPointerUp}
                 @pointercancel=${this.onPointerUp} @dblclick=${this.onDoubleClick} @wheel=${this.onWheel} role="img" aria-label="Plan">
+                <g class="underlay" pointer-events="none">${this.underlay ? svgTemplate`<image href=${this.underlay.href} x=${this.underlay.x} y=${this.underlay.y}
+                    width=${this.underlay.width} height=${this.underlay.height} opacity=${this.underlay.opacity ?? 1} preserveAspectRatio="none"/>` : nothing}</g>
                 ${this.renderGrid()}
                 <g class="doc"></g>
                 <g class="ghosts">${this.ghosts.filter(g => (g.level ?? 0) === this.level).map(g => svgTemplate`<g class="ghost" data-ghost=${g.id}>
@@ -1015,8 +1259,10 @@ export class JuelPlanEditor extends LitElement {
 
     private renderHandles() {
         if (!this.docGroup || this.tool !== 'select') return nothing;
-        const size = HandlePx * this.perPixel();
-        return svgTemplate`${this.renderTurnHandle(size)}${this.handles().map((h, i) => svgTemplate`<rect class="handle" data-handle=${i} x=${h.x - size / 2} y=${h.y - size / 2} width=${size} height=${size}/>`)}`;
+        const size = HandlePx * this.perPixel(), el = this.selected.length === 1 ? this.item(this.selected[0]) : undefined;
+        return svgTemplate`${this.renderTurnHandle(size)}${this.allHandles().map((h, i) => !h ? nothing : el && this.curveSide(el, i) >= 0
+            ? svgTemplate`<circle class="handle curve-handle" data-handle=${i} cx=${h.x} cy=${h.y} r=${size / 2}><title>Drag to curve this side</title></circle>`
+            : svgTemplate`<rect class="handle" data-handle=${i} x=${h.x - size / 2} y=${h.y - size / 2} width=${size} height=${size}/>`)}`;
     }
 
     private renderTurnHandle(size: number) {
@@ -1034,6 +1280,14 @@ export class JuelPlanEditor extends LitElement {
 }
 
 const fmt = (n: number) => String(Math.round(n * 1000) / 1000);
+
+/** The `<set>` that draws a shape's curved sides on screen. */
+const DrawnCurve = 'set[data-drawn-curve]';
+
+function rectOf(points: Point[]): Box {
+    const xs = points.map(p => p.x), ys = points.map(p => p.y), x = Math.min(...xs), y = Math.min(...ys);
+    return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
 
 function union(boxes: Box[]): Box {
     const x = Math.min(...boxes.map(b => b.x)), y = Math.min(...boxes.map(b => b.y));

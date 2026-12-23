@@ -57,7 +57,7 @@ juel.messageBox.error(text, title?);
 juel.messageBox.success(text, title?);
 juel.messageBox.warning(text, title?);
 juel.messageBox.question(text, title?);  // Yes/No buttons
-juel.messageBox.show(args);              // full control: title, text, icon, buttons, prompt, close, labels
+juel.messageBox.show(args);              // full control: title, text, icon, buttons, prompt, close, labels, types
 ```
 
 ## `juel.toast`
@@ -380,14 +380,23 @@ drops the shape), `point` by a click. New shapes get `newAttributes` (an app's `
 `fill`…; `{id}` in a value is the shape's own id, e.g. `data-id: '{id}'`), go in the storey's group, are selected and fire `shape-created` `{ id, kind }`. Points
 snap to corners nearby, else the grid; Shift keeps a line to 45°, Alt is free. One selected shape
 shows handles: a rect's corners, a polygon's, polyline's or line's points (double-click an edge to
-add one, Alt+click a point to remove it), a circle's radius. The round handle outside the selection
+add one, Alt+click a point to remove it), a circle's radius. Where `curvesBy(attributes, kind)` names an attribute, each
+side of a polygon or polyline has a round handle in its middle to drag it into a curve, at most a half circle (Alt+click:
+straight again); the attribute holds one number a side, its middle's distance off the straight line as a share of half
+that line, above 0 to the left of the way the points go. The round handle outside the selection
 turns it about its middle (whole degrees, settling on a quarter turn nearby; Shift: 15° steps; Alt: no
 settling), several shapes together as one: a rect gets `transform="rotate(a cx cy)"` and keeps its own
 width and height, a polygon's, polyline's and line's points move. `turnsBy(attributes, kind)` returns
 `'transform'`, `false` for a shape that doesn't turn (a circle, by default), or the name of an attribute that
 holds its angle (`data-rotate`). `turn(ids, degrees)` turns from code (one undo step) and `turnOf(id)` reads
-a shape's angle. `marks` is SVG markup in plan units
+a shape's angle. Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D (`copy()`, `cut()`, `paste()`, `duplicate()`) work on the selection, on
+other storeys and other plan editors on the page too; `names` lists the attributes that name a shape (a copy gets its own)
+and `refersBy` those that say another's name. `mirror('x')` swaps left and right, `mirror('y')` top and bottom, and
+`mirrorsBy(attributes, kind, axis)` returns the attributes that change with it. `marks` is SVG markup in plan units
 drawn over the plan (an app's own arrows or labels): not in `svg`, not pickable, no history.
+`underlay` (`{ href, x, y, width, height, opacity? }`, plan units) is a picture under the plan to trace over, not in `svg`
+either. The `underlay` tool moves it by a drag or the arrow keys (`underlay-changed` `{ underlay }`), and the `measure`
+tool takes two ends, by a drag or two clicks (`measured` `{ from, to, length }`), so an app can set the picture's size.
 `ghosts` (`{ id, cx, cy, r, level?, label?, attributes? }[]`, plan units) are dashed placeholders for
 shapes the app would place itself (the Jollify app's auto-placed VR platforms): pressing one with the
 select tool draws it into the plan as a `<circle>` with its `attributes` and drags it on, as one undo

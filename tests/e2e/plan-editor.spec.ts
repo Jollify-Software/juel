@@ -544,3 +544,128 @@ test('plan editor: the handles are the same size on screen after a zoom and a Fi
     await page.evaluate(() => (document.getElementById('plan') as any).fit());
     await expect.poll(size).toBe(was);
 });
+
+test('plan editor: a picture under the plan is moved and measured, and is never in the plan', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const e = document.getElementById('plan') as any;
+        const log = (window as any).said = [] as unknown[];
+        for (const name of ['plan-changed', 'shape-created', 'underlay-changed', 'measured']) e.addEventListener(name, (x: CustomEvent) => log.push(name === 'measured' ? Math.round(x.detail.length) : name));
+        e.underlay = { href: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>', x: 0, y: 0, width: 400, height: 300, opacity: 0.5 };
+        e.tool = 'underlay';
+    });
+    const said = () => page.evaluate(() => (window as any).said);
+    const svg = await page.evaluate(() => (document.getElementById('plan') as any).svg);
+    const at = (x: number, y: number) => page.evaluate(([x, y]) => { const p = new DOMPoint(x, y).matrixTransform((document.getElementById('plan')!.shadowRoot!.querySelector('g.doc') as SVGGElement).getScreenCTM()!); return { x: p.x, y: p.y }; }, [x, y]);
+    const where = () => page.evaluate(() => { const u = (document.getElementById('plan') as any).underlay; return [Math.round(u.x), Math.round(u.y)]; });
+    // From on top of a shape: the picture moves, the shape doesn't.
+    const [a, b] = [await at(200, 200), await at(300, 250)];
+    await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 5 }); await page.mouse.up();
+    expect(await where()).toEqual([100, 50]);
+    await page.keyboard.press('Shift+ArrowRight');
+    expect(await where()).toEqual([120, 50]);
+    expect(await said()).toEqual(['underlay-changed', 'underlay-changed']);
+    // Two ends by a drag, then by two clicks; Escape forgets the first.
+    await page.evaluate(() => { (window as any).said.length = 0; (document.getElementById('plan') as any).tool = 'measure'; });
+    await page.waitForTimeout(50);
+    await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 5 }); await page.mouse.up();
+    await page.mouse.click(b.x, b.y);
+    await page.keyboard.press('Escape');
+    await page.mouse.click(a.x, a.y);
+    await page.mouse.click(b.x, b.y);
+    expect(await said()).toEqual([112, 112]);
+    expect(await page.evaluate(() => (document.getElementById('plan') as any).svg)).toBe(svg);
+});
+
+test('plan editor: copies by the keys, on this storey and another, and a mirror; one undo step each', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const e = document.getElementById('plan') as any;
+        e.names = ['data-id'];
+        e.mirrorsBy = (a: Record<string, string>, _kind: string, axis: string) => axis === 'x' && a['data-up'] === 'east' ? { 'data-up': 'west' } : {};
+        e.svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><g data-fixture="level" data-level="0"><rect id="a" data-id="hall" data-up="east" x="20" y="20" width="60" height="40"/></g><g data-fixture="level" data-level="1"/></svg>';
+        e.focus();
+    });
+    const picked = (...names: string[]) => page.evaluate(names => { const e = document.getElementById('plan') as any; return e.selection.map((id: string) => names.map(n => e.itemAttributes(id)[n] ?? null)); }, names);
+    const count = () => page.evaluate(() => ((document.getElementById('plan') as any).svg.match(/<rect/g) ?? []).length);
+    await page.evaluate(() => (document.getElementById('plan') as any).select(['a']));
+    await page.keyboard.press('Control+d');
+    expect(await picked('x', 'y', 'data-id')).toEqual([['60', '60', 'hall-2']]);
+    await page.evaluate(() => (document.getElementById('plan') as any).mirror('x'));
+    expect(await picked('x', 'data-up')).toEqual([['60', 'west']]);
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    expect(await count()).toBe(1);
+    await page.evaluate(() => (document.getElementById('plan') as any).select(['a']));
+    await page.keyboard.press('Control+c');
+    await page.evaluate(() => { (document.getElementById('plan') as any).level = 1; });
+    await page.keyboard.press('Control+v');
+    expect(await picked('x', 'y')).toEqual([['20', '20']]);
+    expect(await page.evaluate(() => (document.getElementById('plan') as any).svg.split('data-level="1"')[1].includes('hall-2'))).toBe(true);
+    await page.keyboard.press('Control+x');
+    expect(await count()).toBe(1);
+    // Only to look at: nothing is pasted.
+    await page.evaluate(() => { (document.getElementById('plan') as any).readonly = true; });
+    await page.keyboard.press('Control+v');
+    expect(await count()).toBe(1);
+});
+
+test('plan editor: a side is curved by its middle handle, drawn and picked as a curve, and the plan says only the number', async ({ page }) => {
+    await open(page);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><polygon id="a" data-room="1" points="100,150 300,150 300,250 100,250" fill="#ccc"/><polygon id="b" points="0,0 80,0 80,60 0,60" fill="#ccc"/></svg>';
+    await page.evaluate(svg => {
+        const e = document.getElementById('plan') as any;
+        e.svg = svg;
+        e.focus();
+    }, svg);
+    const plan = <T>(what: (e: any) => T) => page.evaluate(`(${what})(document.getElementById('plan'))`) as Promise<T>;
+    const at = (x: number, y: number) => page.evaluate(([x, y]) => {
+        const p = new DOMPoint(x, y).matrixTransform((document.getElementById('plan')!.shadowRoot!.querySelector('svg.view') as SVGSVGElement).getScreenCTM()!);
+        return { x: p.x, y: p.y };
+    }, [x, y]);
+    const drag = async (from: [number, number], to: [number, number]) => {
+        const a = await at(...from), b = await at(...to);
+        await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 6 }); await page.mouse.up();
+        await page.waitForTimeout(60);
+    };
+    const curveHandles = () => plan(e => e.shadowRoot.querySelectorAll('.curve-handle').length);
+    await plan(e => e.select(['a']));
+    // Off unless the app names the attribute.
+    expect(await curveHandles()).toBe(0);
+    await plan(e => { e.curvesBy = (a: any) => a['data-room'] ? 'data-bulge' : undefined; });
+    await page.waitForTimeout(50);
+    expect(await curveHandles()).toBe(4);
+    await drag([200, 150], [200, 100]);
+    expect(await attr(page, 'a', 'data-bulge')).toBe('0.5 0 0 0');
+    expect(await attr(page, 'a', 'points')).toBe('100,150 300,150 300,250 100,250');
+    // What's saved has the number and nothing the editor drew with.
+    const saved = await plan(e => e.svg as string);
+    expect(saved).toContain('data-bulge="0.5 0 0 0"');
+    expect(saved).not.toMatch(/<set|drawn/);
+    // Drawn as a curve: the bow is painted and picks the shape; the selection's box reaches its top.
+    const bow = await at(200, 110);
+    expect(await page.evaluate(({ x, y }) => document.getElementById('plan')!.shadowRoot!.elementFromPoint(x, y)?.id, bow)).toBe('a');
+    expect(await plan(e => Number(e.shadowRoot.querySelector('rect.selected').getAttribute('y')))).toBeCloseTo(100, 1);
+    // Nearly straight settles on straight, and Undo brings each back.
+    await drag([200, 100], [200, 148]);
+    expect(await attr(page, 'a', 'data-bulge')).toBeNull();
+    await page.keyboard.press('Control+z');
+    expect(await attr(page, 'a', 'data-bulge')).toBe('0.5 0 0 0');
+    await page.waitForTimeout(60);
+    expect(await page.evaluate(({ x, y }) => document.getElementById('plan')!.shadowRoot!.elementFromPoint(x, y)?.id, bow)).toBe('a');
+    // A point put on the curve leaves the line as it was; Alt+click takes the point, then the other side's curve, away.
+    const top = await at(200, 100);
+    await page.mouse.dblclick(top.x, top.y);
+    expect(await attr(page, 'a', 'points')).toBe('100,150 200,100 300,150 300,250 100,250');
+    expect(await attr(page, 'a', 'data-bulge')).toBe('0.236 0.236 0 0 0');
+    await page.keyboard.press('Control+z');
+    const side = await at(200, 100);
+    await page.keyboard.down('Alt');
+    await page.mouse.click(side.x, side.y);
+    await page.keyboard.up('Alt');
+    expect(await attr(page, 'a', 'data-bulge')).toBeNull();
+    // A shape the app doesn't name has none.
+    await plan(e => e.select(['b']));
+    await page.waitForTimeout(50);
+    expect(await curveHandles()).toBe(0);
+});
