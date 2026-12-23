@@ -12,7 +12,10 @@ import {
 interface Box { x: number; y: number; width: number; height: number }
 
 /** What a click or drag does: pick and move, or draw a shape of that kind. */
-export type PlanTool = 'select' | 'rect' | 'polygon' | 'polyline' | 'circle' | 'point';
+export type PlanTool = 'select' | 'rect' | 'polygon' | 'polyline' | 'circle' | 'point' | 'underlay' | 'measure';
+
+/** A picture under the plan to trace over (`underlay`): its address, where it lies in plan units, and how strongly it shows (0 to 1, 1 by default). */
+export interface PlanUnderlay { href: string; x: number; y: number; width: number; height: number; opacity?: number }
 
 /**
  * A placeholder the app shows on the plan for a shape that isn't in it yet (an app's
@@ -80,6 +83,10 @@ const TurnSettle = 3;
  * - **Plan style:** `planStyle`, CSS for the plan's own shapes on screen only, nested in the
  *   drawing (`[data-fixture="room"]:not([fill]) { fill: #e8e8e8 }`): a look for shapes the
  *   file leaves unstyled, never written to `svg`.
+ * - **Underlay:** `underlay` (`PlanUnderlay`), a picture under the grid and the plan to trace over: not part of `svg`,
+ *   not pickable, not in the history. Two tools go with it. `underlay`: a drag moves the picture, the arrow keys nudge it (a
+ *   tenth of a grid step; Shift: a whole one), and `underlay-changed` `{ underlay }` says where it is now. `measure`: two
+ *   ends, by a drag or two clicks, with no snapping, fire `measured` `{ from, to, length }` in plan units; nothing is drawn.
  * - **Ghosts:** `ghosts` (`PlanGhost[]`), dashed placeholders an app shows for shapes it would
  *   place itself; pressing one draws it into the plan and drags it (`ghost-drawn` `{ ghost, id }`).
  * - **Events:** `plan-changed` `{ svg, reason }` after each change you make;
@@ -95,6 +102,7 @@ export class JuelPlanEditor extends LitElement {
         svg.view { width: 100%; height: 100%; display: block; user-select: none; cursor: default; }
         :host([drawing]) svg.view, :host([drawing]) .doc * { cursor: crosshair; }
         :host([panning]) svg.view { cursor: grab; }
+        :host([placing]) svg.view, :host([placing]) .doc * { cursor: move; }
         .grid-minor { stroke: var(--plan-grid, rgba(0, 0, 0, .08)); }
         .grid-major { stroke: var(--plan-grid-major, rgba(0, 0, 0, .18)); }
         .doc * { cursor: pointer; }
@@ -140,6 +148,8 @@ export class JuelPlanEditor extends LitElement {
      * of `svg`. A presentation attribute (`fill="…"`) loses to it, so say `:not([fill])`.
      */
     @property({ attribute: false }) planStyle = '';
+    /** A picture under the plan to trace over (see `PlanUnderlay`); null for none. The `underlay` tool moves it. */
+    @property({ attribute: false }) underlay: PlanUnderlay | null = null;
     /** Placeholders for shapes the app would place itself (see `PlanGhost`): pressing one draws it. */
     @property({ attribute: false }) ghosts: PlanGhost[] = [];
     /** How a shape turns, from its attributes and kind (`rect`, `circle`…): see `TurnBy`. A circle doesn't, unless this says so. */
@@ -165,11 +175,13 @@ export class JuelPlanEditor extends LitElement {
     private history?: HistoryController<string>;
     private spaceDown = false;
     private gesture?: {
-        kind: 'move' | 'pan' | 'box' | 'draw' | 'handle' | 'turn';
+        kind: 'move' | 'pan' | 'box' | 'draw' | 'handle' | 'turn' | 'underlay';
         start: Point; last: { dx: number; dy: number }; moved: boolean; screen: { x: number; y: number };
         additive: boolean; before: string[]; handle?: number;
         /** A move that began on a ghost: the ghost's id (committed as one 'draw'). */
         ghost?: string;
+        /** The underlay as it was when a drag of it began. */
+        underlay?: PlanUnderlay;
         /** A turn: what it's about, where the handle was, the angle it began from, how far it has come, and the shapes as they were. */
         turn?: { centre: Point; handle: Point; from: number; by: number; were: Map<string, Element> };
     };
@@ -203,7 +215,8 @@ export class JuelPlanEditor extends LitElement {
             if (style) style.textContent = this.planStyle ? `.doc { ${this.planStyle} }` : '';
         }
         if (changed.has('tool')) {
-            this.toggleAttribute('drawing', this.tool !== 'select');
+            this.toggleAttribute('drawing', this.tool !== 'select' && this.tool !== 'underlay');
+            this.toggleAttribute('placing', this.tool === 'underlay');
             this.draft = null;
             this.snapMark = null;
         }
@@ -408,6 +421,7 @@ export class JuelPlanEditor extends LitElement {
         let box: Box = planBounds(this.shell);
         const content = this.items().map(e => this.boxOf(e)).filter((b): b is Box => !!b);
         if (content.length) box = union([box, ...content]);
+        if (this.underlay) box = union([box, this.underlay]);
         const margin = Math.max(box.width, box.height) * 0.04;
         this.view = { x: box.x - margin, y: box.y - margin, width: box.width + margin * 2, height: box.height + margin * 2 };
     }
@@ -693,7 +707,9 @@ export class JuelPlanEditor extends LitElement {
             return;
         } else if (this.tool !== 'select') {
             if (this.readonly) return;
-            this.pointerDraw(e, raw, base);
+            if (this.tool === 'underlay') { if (this.underlay) this.gesture = { kind: 'underlay', ...base, underlay: this.underlay }; }
+            else if (this.tool === 'measure') this.pointerMeasure(raw, base);
+            else this.pointerDraw(e, raw, base);
         } else if (!this.readonly && this.ghostAt(e.target)) {
             const ghost = this.ghostAt(e.target)!;
             this.drawGhost(ghost);
@@ -739,6 +755,7 @@ export class JuelPlanEditor extends LitElement {
         this.gesture = undefined;
         if (g && this.serialize() !== this.known) this.restore(this.known);
         if (g && (g.kind === 'move' || g.kind === 'handle' || g.kind === 'turn')) this.history?.discardPreview();
+        if (g?.underlay) this.underlay = g.underlay;
         if (g) this.select(g.before);
         this.marquee = null;
         this.snapMark = null;
@@ -760,6 +777,27 @@ export class JuelPlanEditor extends LitElement {
         const dx = (was.mid.x - next.mid.x) * per / f, dy = (was.mid.y - next.mid.y) * per / f;
         this.view = { x: at.x + (v.x - at.x) / f + dx, y: at.y + (v.y - at.y) / f + dy, width: v.width / f, height: v.height / f };
         this.pinch = next;
+    }
+
+    /** A press with the measure tool: the first end, or, after a click there, the second. */
+    private pointerMeasure(raw: Point, base: Omit<NonNullable<JuelPlanEditor['gesture']>, 'kind'>) {
+        const from = this.draft?.points[0];
+        if (from) { this.finishMeasure(from, raw); return; }
+        this.draft = { points: [raw], cursor: raw };
+        this.gesture = { kind: 'draw', ...base };
+    }
+
+    /** Both ends are known: `measured`. Two ends in one place measure nothing. */
+    private finishMeasure(from: Point, to: Point) {
+        const length = Math.hypot(to.x - from.x, to.y - from.y);
+        if (length < this.perPixel()) return;
+        this.draft = null;
+        this.dispatchEvent(new CustomEvent('measured', { detail: { from, to, length }, bubbles: true, composed: true }));
+    }
+
+    /** The underlay was moved by hand. */
+    private underlayMoved() {
+        this.dispatchEvent(new CustomEvent('underlay-changed', { detail: { underlay: this.underlay }, bubbles: true, composed: true }));
     }
 
     /** A press with a drawing tool: a rect or circle starts, a polygon or polyline gets a point, a point is made. */
@@ -798,7 +836,9 @@ export class JuelPlanEditor extends LitElement {
             if (this.draft && (this.tool === 'polygon' || this.tool === 'polyline')) {
                 const pts = this.draft.points;
                 this.draft = { ...this.draft, cursor: this.snapPoint(raw, e, pts[pts.length - 1]) };
-            } else if (this.tool !== 'select') {
+            } else if (this.tool === 'measure') {
+                if (this.draft) this.draft = { ...this.draft, cursor: raw };
+            } else if (this.tool !== 'select' && this.tool !== 'underlay') {
                 this.snapPoint(raw, e);
             }
             return;
@@ -811,6 +851,15 @@ export class JuelPlanEditor extends LitElement {
         }
         if (g.kind === 'box') {
             this.marquee = { x: Math.min(g.start.x, raw.x), y: Math.min(g.start.y, raw.y), width: Math.abs(raw.x - g.start.x), height: Math.abs(raw.y - g.start.y) };
+            return;
+        }
+        if (g.kind === 'underlay') {
+            const was = g.underlay!;
+            this.underlay = { ...was, x: was.x + raw.x - g.start.x, y: was.y + raw.y - g.start.y };
+            return;
+        }
+        if (g.kind === 'draw' && this.tool === 'measure') {
+            this.draft = { points: [g.start], cursor: raw };
             return;
         }
         if (g.kind === 'draw') {
@@ -863,6 +912,9 @@ export class JuelPlanEditor extends LitElement {
             if (g.turn!.by) { this.commit('turn'); this.fireSelection(); } else this.history?.discardPreview();
             this.revision++;
         }
+        if (g.kind === 'underlay') { if (g.moved) this.underlayMoved(); return; }
+        // A click is the first end only: the next one is the other.
+        if (g.kind === 'draw' && this.tool === 'measure') { if (g.moved) this.finishMeasure(g.start, this.draft?.cursor ?? g.start); return; }
         if (g.kind === 'draw') this.finishDrag(g.start, g.moved ? this.draft?.cursor ?? g.start : undefined);
         if (g.kind === 'box') {
             const m = this.marquee;
@@ -923,7 +975,7 @@ export class JuelPlanEditor extends LitElement {
         const mod = e.ctrlKey || e.metaKey;
         if (e.key === ' ' && !this.spaceDown) { this.spaceDown = true; this.toggleAttribute('panning', true); e.preventDefault(); return; }
         if (this.draft) {
-            if (e.key === 'Enter') { e.preventDefault(); this.finishDraft(); return; }
+            if (e.key === 'Enter') { e.preventDefault(); if (this.tool !== 'measure') this.finishDraft(); return; }
             if (e.key === 'Escape') { this.draft = null; this.snapMark = null; return; }
             if (e.key === 'Backspace' || e.key === 'Delete') {
                 e.preventDefault();
@@ -941,6 +993,13 @@ export class JuelPlanEditor extends LitElement {
         if (e.key === '-') { this.zoom(0.8); return; }
         if (e.key === '0') { this.fit(); return; }
         const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+        if (arrows[e.key] && this.tool === 'underlay' && this.underlay && !this.readonly) {
+            e.preventDefault();
+            const step = Math.max(this.grid, 1) / (e.shiftKey ? 1 : 10), [dx, dy] = arrows[e.key];
+            this.underlay = { ...this.underlay, x: this.underlay.x + dx * step, y: this.underlay.y + dy * step };
+            this.underlayMoved();
+            return;
+        }
         if (arrows[e.key] && this.selected.length && !this.readonly) {
             e.preventDefault();
             const step = (this.snap && this.grid > 0 ? this.grid : 1) * (e.shiftKey ? 10 : 1);
@@ -962,6 +1021,8 @@ export class JuelPlanEditor extends LitElement {
             <svg class="view" viewBox="${v.x} ${v.y} ${v.width} ${v.height}" preserveAspectRatio="xMidYMid meet"
                 @pointerdown=${this.onPointerDown} @pointermove=${this.onPointerMove} @pointerup=${this.onPointerUp}
                 @pointercancel=${this.onPointerUp} @dblclick=${this.onDoubleClick} @wheel=${this.onWheel} role="img" aria-label="Plan">
+                <g class="underlay" pointer-events="none">${this.underlay ? svgTemplate`<image href=${this.underlay.href} x=${this.underlay.x} y=${this.underlay.y}
+                    width=${this.underlay.width} height=${this.underlay.height} opacity=${this.underlay.opacity ?? 1} preserveAspectRatio="none"/>` : nothing}</g>
                 ${this.renderGrid()}
                 <g class="doc"></g>
                 <g class="ghosts">${this.ghosts.filter(g => (g.level ?? 0) === this.level).map(g => svgTemplate`<g class="ghost" data-ghost=${g.id}>

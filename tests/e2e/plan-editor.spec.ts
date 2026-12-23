@@ -544,3 +544,35 @@ test('plan editor: the handles are the same size on screen after a zoom and a Fi
     await page.evaluate(() => (document.getElementById('plan') as any).fit());
     await expect.poll(size).toBe(was);
 });
+
+test('plan editor: a picture under the plan is moved and measured, and is never in the plan', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const e = document.getElementById('plan') as any;
+        const log = (window as any).said = [] as unknown[];
+        for (const name of ['plan-changed', 'shape-created', 'underlay-changed', 'measured']) e.addEventListener(name, (x: CustomEvent) => log.push(name === 'measured' ? Math.round(x.detail.length) : name));
+        e.underlay = { href: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>', x: 0, y: 0, width: 400, height: 300, opacity: 0.5 };
+        e.tool = 'underlay';
+    });
+    const said = () => page.evaluate(() => (window as any).said);
+    const svg = await page.evaluate(() => (document.getElementById('plan') as any).svg);
+    const at = (x: number, y: number) => page.evaluate(([x, y]) => { const p = new DOMPoint(x, y).matrixTransform((document.getElementById('plan')!.shadowRoot!.querySelector('g.doc') as SVGGElement).getScreenCTM()!); return { x: p.x, y: p.y }; }, [x, y]);
+    const where = () => page.evaluate(() => { const u = (document.getElementById('plan') as any).underlay; return [Math.round(u.x), Math.round(u.y)]; });
+    // From on top of a shape: the picture moves, the shape doesn't.
+    const [a, b] = [await at(200, 200), await at(300, 250)];
+    await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 5 }); await page.mouse.up();
+    expect(await where()).toEqual([100, 50]);
+    await page.keyboard.press('Shift+ArrowRight');
+    expect(await where()).toEqual([120, 50]);
+    expect(await said()).toEqual(['underlay-changed', 'underlay-changed']);
+    // Two ends by a drag, then by two clicks; Escape forgets the first.
+    await page.evaluate(() => { (window as any).said.length = 0; (document.getElementById('plan') as any).tool = 'measure'; });
+    await page.waitForTimeout(50);
+    await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 5 }); await page.mouse.up();
+    await page.mouse.click(b.x, b.y);
+    await page.keyboard.press('Escape');
+    await page.mouse.click(a.x, a.y);
+    await page.mouse.click(b.x, b.y);
+    expect(await said()).toEqual([112, 112]);
+    expect(await page.evaluate(() => (document.getElementById('plan') as any).svg)).toBe(svg);
+});

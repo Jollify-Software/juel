@@ -388,6 +388,9 @@ width and height, a polygon's, polyline's and line's points move. `turnsBy(attri
 holds its angle (`data-rotate`). `turn(ids, degrees)` turns from code (one undo step) and `turnOf(id)` reads
 a shape's angle. `marks` is SVG markup in plan units
 drawn over the plan (an app's own arrows or labels): not in `svg`, not pickable, no history.
+`underlay` (`{ href, x, y, width, height, opacity? }`, plan units) is a picture under the plan to trace over, not in `svg`
+either. The `underlay` tool moves it by a drag or the arrow keys (`underlay-changed` `{ underlay }`), and the `measure`
+tool takes two ends, by a drag or two clicks (`measured` `{ from, to, length }`), so an app can set the picture's size.
 `ghosts` (`{ id, cx, cy, r, level?, label?, attributes? }[]`, plan units) are dashed placeholders for
 shapes the app would place itself (the Jollify app's auto-placed VR platforms): pressing one with the
 select tool draws it into the plan as a `<circle>` with its `attributes` and drags it on, as one undo
