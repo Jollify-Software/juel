@@ -252,6 +252,82 @@ export function turnItem(el: Element, degrees: number, about: Point, by: TurnBy 
     if (by && by !== 'transform') setAttributesOf(el, { [by]: turnOf(el, by) + degrees ? fmt(wholeTurn(turnOf(el, by) + degrees)) : null });
 }
 
+/** Which way a mirror swaps: `x` left and right, `y` top and bottom. */
+export type MirrorAxis = 'x' | 'y';
+
+/**
+ * Mirrors an item about a point in its parent's units. A rect stays a rect, turned the other way; a polygon's, polyline's
+ * or line's points move; a circle, a picture and words only change places (words aren't written backwards); a path or a
+ * group gets a mirroring `matrix()` in front of its transform. An angle kept in an attribute (`by`) is mirrored there.
+ */
+export function mirrorItem(el: Element, about: Point, axis: MirrorAxis, by: TurnBy = 'transform'): void {
+    const flip = (p: Point): Point => axis === 'x' ? { x: 2 * about.x - p.x, y: p.y } : { x: p.x, y: 2 * about.y - p.y };
+    const plain = !el.getAttribute('transform'), rect = rectTurn(el), at = (x: string, y: string) => flip({ x: num(el, x), y: num(el, y) });
+    if (rect) {
+        const width = num(el, 'width'), height = num(el, 'height');
+        const middle = flip(turnPoint({ x: num(el, 'x') + width / 2, y: num(el, 'y') + height / 2 }, rect.about, rect.degrees));
+        placeRect(el, { x: middle.x - width / 2, y: middle.y - height / 2, width, height }, -rect.degrees);
+    } else if (plain && (el.localName === 'circle' || el.localName === 'ellipse')) {
+        const c = at('cx', 'cy');
+        setAttributesOf(el, { cx: fmt(c.x), cy: fmt(c.y) });
+    } else if (plain && el.localName === 'line') {
+        const a = at('x1', 'y1'), b = at('x2', 'y2');
+        setAttributesOf(el, { x1: fmt(a.x), y1: fmt(a.y), x2: fmt(b.x), y2: fmt(b.y) });
+    } else if (plain && (el.localName === 'polygon' || el.localName === 'polyline')) {
+        el.setAttribute('points', formatPoints(parsePoints(el.getAttribute('points') ?? '').map(flip)));
+    } else if (plain && el.localName === 'image') {
+        const width = num(el, 'width'), height = num(el, 'height'), c = flip({ x: num(el, 'x') + width / 2, y: num(el, 'y') + height / 2 });
+        setAttributesOf(el, { x: fmt(c.x - width / 2), y: fmt(c.y - height / 2) });
+    } else if (plain && el.localName === 'text') {
+        const p = at('x', 'y'), anchor = el.getAttribute('text-anchor') ?? 'start';
+        setAttributesOf(el, { x: fmt(p.x), y: fmt(p.y), ...(axis === 'x' && anchor !== 'middle' ? { 'text-anchor': anchor === 'end' ? null : 'end' } : {}) });
+    } else {
+        const rest = el.getAttribute('transform');
+        el.setAttribute('transform', `matrix(${axis === 'x' ? `-1 0 0 1 ${fmt(2 * about.x)} 0` : `1 0 0 -1 0 ${fmt(2 * about.y)}`})${rest ? ` ${rest}` : ''}`);
+    }
+    if (by && by !== 'transform') {
+        const next = wholeTurn(axis === 'x' ? -turnOf(el, by) : 180 - turnOf(el, by));
+        setAttributesOf(el, { [by]: next ? fmt(next) : null });
+    }
+}
+
+/**
+ * Gives `copies` (already in `root`, each still with the id of what it was copied from) ids and names of their own. `names`
+ * are the attributes that name a shape: one that was the shape's id is the new id, any other gets the next free number
+ * (`hall`: `hall-2`). In `refersBy` attributes (lists of names, a `#` in front or not) a copy that named another of the
+ * copies names the new one; a name from outside them stays.
+ */
+export function renameCopies(root: Element, copies: Element[], names: string[] = [], refersBy: string[] = []): void {
+    const others = Array.from(root.querySelectorAll('*')).filter(e => !copies.some(c => c.contains(e)));
+    const ids = new Set(others.map(e => e.id).filter(Boolean));
+    const used = new Set(others.flatMap(e => names.map(n => e.getAttribute(n) ?? '')).filter(Boolean));
+    const now = new Map<string, string>();
+    let n = 1;
+    for (const el of copies) {
+        // Ids inside a group: only one shape may have each.
+        for (const inner of Array.from(el.querySelectorAll('[id]'))) if (ids.has(inner.id)) inner.removeAttribute('id'); else ids.add(inner.id);
+        const was = el.id;
+        while (ids.has(`p${n}`) || used.has(`p${n}`)) n++;
+        const id = `p${n}`;
+        ids.add(id);
+        el.setAttribute('id', id);
+        for (const name of names) {
+            const value = el.getAttribute(name);
+            if (!value) continue;
+            let next = value === was ? id : value;
+            const base = value.replace(/-\d+$/, '');
+            for (let k = 2; used.has(next); k++) next = `${base}-${k}`;
+            used.add(next);
+            if (next !== value) now.set(value, next);
+            el.setAttribute(name, next);
+        }
+    }
+    for (const el of copies) for (const name of refersBy) {
+        const value = el.getAttribute(name);
+        if (value) el.setAttribute(name, value.split(/([\s,]+)/).map(w => w.startsWith('#') ? `#${now.get(w.slice(1)) ?? w.slice(1)}` : now.get(w) ?? w).join(''));
+    }
+}
+
 /** The corners and vertices an item offers to snap to, in its parent's units (a turned rect's where they are); [] for other transformed ones and paths. */
 export function cornersOf(el: Element): Point[] {
     const turned = rectTurn(el);

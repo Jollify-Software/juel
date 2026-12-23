@@ -1,4 +1,4 @@
-import { centreTurn, ensureIds, levelOf, parsePlan, planBounds, planItems, planLevels, rectTurn, reshapeRect, serializePlan, setAttributesOf, snapTo, translateItem, translatePoints, turnItem, turnOf } from '../../src/Editors/PlanEditor/planDocument';
+import { centreTurn, ensureIds, levelOf, mirrorItem, parsePlan, planBounds, planItems, planLevels, rectTurn, renameCopies, reshapeRect, serializePlan, setAttributesOf, snapTo, translateItem, translatePoints, turnItem, turnOf } from '../../src/Editors/PlanEditor/planDocument';
 
 const plan = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 440">
   <defs><pattern id="hatch"/></defs>
@@ -197,5 +197,41 @@ describe('planDocument: turning', () => {
         near(cornersOf(r)[0], before.x, before.y);
         const { about } = rectTurn(r)!, [x, y, w, h] = box(r);
         near(about, x + w / 2, y + h / 2);
+    });
+});
+
+describe('mirroring and copying', () => {
+    const el = (markup: string) => parsePlan(`<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`).children[0];
+    const says = (e: Element, ...names: string[]) => names.map(n => e.getAttribute(n));
+
+    test('a rect changes places and turns the other way; twice is where it began', () => {
+        const r = el('<rect x="10" y="0" width="40" height="20" transform="rotate(30 30 10)"/>');
+        mirrorItem(r, { x: 100, y: 0 }, 'x');
+        expect(says(r, 'x', 'y', 'width', 'height', 'transform')).toEqual(['150', '0', '40', '20', 'rotate(330 170 10)']);
+        mirrorItem(r, { x: 100, y: 0 }, 'x');
+        expect(says(r, 'x', 'y', 'transform')).toEqual(['10', '0', 'rotate(30 30 10)']);
+    });
+
+    test('points, a circle, words and a path', () => {
+        const about = { x: 50, y: 50 };
+        const p = el('<polygon points="0,0 10,0 0,20"/>'); mirrorItem(p, about, 'y');
+        expect(p.getAttribute('points')).toBe('0,100 10,100 0,80');
+        const c = el('<circle cx="10" cy="20" r="5" data-rotate="30"/>'); mirrorItem(c, about, 'x', 'data-rotate');
+        expect(says(c, 'cx', 'cy', 'data-rotate')).toEqual(['90', '20', '330']);
+        mirrorItem(c, about, 'y', 'data-rotate');
+        expect(says(c, 'cy', 'data-rotate')).toEqual(['80', '210']);
+        const t = el('<text x="10" y="20">Way in</text>'); mirrorItem(t, about, 'x');
+        expect(says(t, 'x', 'text-anchor', 'transform')).toEqual(['90', 'end', null]);
+        const d = el('<path d="M0 0h10" transform="translate(5 5)"/>'); mirrorItem(d, about, 'x');
+        expect(d.getAttribute('transform')).toBe('matrix(-1 0 0 1 100 0) translate(5 5)');
+    });
+
+    test('copies get ids and names of their own, and name each other', () => {
+        const root = parsePlan(`<svg xmlns="http://www.w3.org/2000/svg"><rect id="p1" data-id="p1"/><rect id="b" data-id="hall"/><rect id="c" data-id="hall-2"/><rect id="d" data-between="hall p1, yard" data-href="#hall"/></svg>`);
+        const copies = Array.from(root.children).filter(e => e.id !== 'c').map(e => root.appendChild(e.cloneNode(true)) as Element);
+        renameCopies(root, copies, ['data-id'], ['data-between', 'data-href']);
+        expect(copies.map(e => [e.id, e.getAttribute('data-id')])).toEqual([['p2', 'p2'], ['p3', 'hall-3'], ['p4', null]]);
+        expect(says(copies[2], 'data-between', 'data-href')).toEqual(['hall-3 p2, yard', '#hall-3']);
+        expect(says(root.children[3], 'data-between')).toEqual(['hall p1, yard']);
     });
 });

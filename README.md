@@ -386,7 +386,10 @@ settling), several shapes together as one: a rect gets `transform="rotate(a cx c
 width and height, a polygon's, polyline's and line's points move. `turnsBy(attributes, kind)` returns
 `'transform'`, `false` for a shape that doesn't turn (a circle, by default), or the name of an attribute that
 holds its angle (`data-rotate`). `turn(ids, degrees)` turns from code (one undo step) and `turnOf(id)` reads
-a shape's angle. `marks` is SVG markup in plan units
+a shape's angle. Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D (`copy()`, `cut()`, `paste()`, `duplicate()`) work on the selection, on
+other storeys and other plan editors on the page too; `names` lists the attributes that name a shape (a copy gets its own)
+and `refersBy` those that say another's name. `mirror('x')` swaps left and right, `mirror('y')` top and bottom, and
+`mirrorsBy(attributes, kind, axis)` returns the attributes that change with it. `marks` is SVG markup in plan units
 drawn over the plan (an app's own arrows or labels): not in `svg`, not pickable, no history.
 `underlay` (`{ href, x, y, width, height, opacity? }`, plan units) is a picture under the plan to trace over, not in `svg`
 either. The `underlay` tool moves it by a drag or the arrow keys (`underlay-changed` `{ underlay }`), and the `measure`

@@ -3,9 +3,9 @@ import { customElement, property, query, state } from 'lit/decorators';
 import { unsafeSVG } from 'lit/directives/unsafe-svg';
 import { HistoryController } from '../../_Base/HistoryController';
 import {
-    attributesOf, centreTurn, containerFor, cornersOf, ensureIds, formatPoints, isLevelGroup, levelOf, nearestEdge, nearestPoint,
-    parsePlan, parsePoints, planBounds, planItems, rectFrom, rectTurn, reshapeRect, serializePlan, setAttributesOf, snapAngle, snapTo,
-    SvgNs, translateItem, turnItem, turnOf, turnPoint, wholeTurn, type Point, type TurnBy,
+    attributesOf, centreTurn, containerFor, cornersOf, ensureIds, formatPoints, isLevelGroup, levelOf, mirrorItem, nearestEdge, nearestPoint,
+    parsePlan, parsePoints, planBounds, planItems, rectFrom, rectTurn, renameCopies, reshapeRect, serializePlan, setAttributesOf, snapAngle, snapTo,
+    SvgNs, translateItem, turnItem, turnOf, turnPoint, wholeTurn, type MirrorAxis, type Point, type TurnBy,
 } from './planDocument';
 
 /** A rectangle in plan units. */
@@ -27,7 +27,10 @@ export interface PlanUnderlay { href: string; x: number; y: number; width: numbe
 export interface PlanGhost { id: string; cx: number; cy: number; r: number; level?: number; label?: string; attributes?: Record<string, string> }
 
 /** Why the plan changed (`plan-changed`'s `reason`). */
-export type PlanChangeReason = 'move' | 'delete' | 'attributes' | 'draw' | 'reshape' | 'turn' | 'undo' | 'redo';
+export type PlanChangeReason = 'move' | 'delete' | 'attributes' | 'draw' | 'reshape' | 'turn' | 'copy' | 'mirror' | 'undo' | 'redo';
+
+/** What Copy took: the shapes' own markup, for every plan editor on the page, and where they were last put (each paste there steps on). */
+let clipboard: { shapes: string[]; editor: unknown; level: number; steps: number } | null = null;
 
 /** How close (screen px) a point must be to a corner to snap to it, or to a handle or edge to pick it. */
 const SnapPx = 8;
@@ -72,6 +75,12 @@ const TurnSettle = 3;
  *   gets `transform="rotate(a cx cy)"` about its middle and keeps its own width and height; a polygon's, polyline's and
  *   line's points move. `turnsBy(attributes, kind)` says otherwise for a shape: the name of an attribute that holds its
  *   angle (a model's `data-rotate`), or `false` for one that doesn't turn (a circle, unless told).
+ * - **Copies:** `copy()` (Ctrl+C), `cut()` (Ctrl+X) and `paste()` (Ctrl+V, `canPaste`) on this storey, another, or another
+ *   plan editor on the page; `duplicate()` (Ctrl+D). A copy on the same storey stands two grid steps right and down, on
+ *   another in the same place. `names` are the attributes that name a shape (an app's `data-id`): a copy gets one of its own;
+ *   `refersBy` are those that say another's name: copied together, they name each other's copies.
+ * - **Mirror:** `mirror('x')` swaps left and right, `mirror('y')` top and bottom, about the selection's middle.
+ *   `mirrorsBy(attributes, kind, axis)` returns the attributes that change with it (a side's name, say).
  * - **History:** `undo()` / `redo()` (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z), its own, like
  *   `juel-markdown-editor`'s; `canUndo` / `canRedo`; `history-changed` bubbles.
  * - **API:** `selection` (ids), `select(ids)`, `setAttributes(ids, { name: value | null })`,
@@ -154,6 +163,13 @@ export class JuelPlanEditor extends LitElement {
     @property({ attribute: false }) ghosts: PlanGhost[] = [];
     /** How a shape turns, from its attributes and kind (`rect`, `circle`…): see `TurnBy`. A circle doesn't, unless this says so. */
     @property({ attribute: false }) turnsBy: (attributes: Record<string, string>, kind: string) => TurnBy = (_, kind) => kind === 'circle' ? false : 'transform';
+
+    /** The attributes that name a shape: a copy gets names of its own (see `renameCopies`). */
+    @property({ attribute: false }) names: string[] = [];
+    /** The attributes that say other shapes' names, one or a list, with a `#` in front or not. */
+    @property({ attribute: false }) refersBy: string[] = [];
+    /** What a mirror changes among a shape's attributes, besides its geometry and its angle; null removes one. */
+    @property({ attribute: false }) mirrorsBy: (attributes: Record<string, string>, kind: string, axis: MirrorAxis) => Record<string, string | null> = () => ({});
 
     @state() private view: Box = { x: 0, y: 0, width: 1000, height: 1000 };
     @state() private selected: string[] = [];
@@ -388,6 +404,70 @@ export class JuelPlanEditor extends LitElement {
         for (const id of this.selected) this.item(id)?.remove();
         this.select([]);
         this.commit('delete');
+    }
+
+    /** The selected shapes, in the plan's own order. */
+    private picked(): Element[] { return this.items().filter(e => this.selected.includes(e.id)); }
+
+    get canPaste(): boolean { return !!clipboard && !this.readonly; }
+
+    /** Copies the selection, for `paste()` here or in another plan editor on the page. False when nothing is selected. */
+    copy(): boolean {
+        const shapes = this.picked();
+        if (!shapes.length) return false;
+        const text = new XMLSerializer();
+        clipboard = { shapes: shapes.map(e => text.serializeToString(e)), editor: this, level: this.level, steps: 0 };
+        this.requestUpdate();
+        return true;
+    }
+
+    cut() {
+        if (!this.readonly && this.copy()) this.deleteSelection();
+    }
+
+    /** Puts what was copied on the storey shown, selected: one history entry. */
+    paste() {
+        if (!clipboard || this.readonly) return;
+        const same = clipboard.editor === this && clipboard.level === this.level;
+        clipboard = { ...clipboard, editor: this, level: this.level, steps: same ? clipboard.steps + 1 : 0 };
+        this.putCopies(clipboard.shapes, clipboard.steps);
+    }
+
+    /** A copy of the selection beside it, selected: one history entry. What was copied before stays copied. */
+    duplicate() {
+        if (this.readonly || !this.selected.length) return;
+        const text = new XMLSerializer();
+        this.putCopies(this.picked().map(e => text.serializeToString(e)), 1);
+    }
+
+    private putCopies(shapes: string[], steps: number) {
+        const container = containerFor(this.docGroup, this.level), by = Math.max(this.grid, 1) * 2 * steps;
+        const copies = shapes.map(shape => {
+            const el = document.importNode(new DOMParser().parseFromString(shape, 'image/svg+xml').documentElement, true);
+            // Its storey is where it's put, as a new shape's is.
+            setAttributesOf(el, { 'data-level': container === this.docGroup && this.level !== 0 ? String(this.level) : null });
+            container.appendChild(el);
+            translateItem(el, by, by);
+            return el;
+        });
+        renameCopies(this.docGroup, copies, this.names, this.refersBy);
+        this.selected = copies.map(e => e.id);
+        this.applyLevelStyle();
+        this.commit('copy');
+        this.fireSelection();
+    }
+
+    /** Mirrors the selection about its middle: `x` swaps left and right, `y` top and bottom. One history entry. */
+    mirror(axis: MirrorAxis) {
+        const els = this.picked(), centre = this.middleOf(els);
+        if (this.readonly || !centre) return;
+        for (const el of els) {
+            const changes = this.mirrorsBy(attributesOf(el), el.localName, axis);
+            mirrorItem(el, centre, axis, this.turnBy(el));
+            setAttributesOf(el, changes);
+        }
+        this.commit('mirror');
+        this.fireSelection();
     }
 
     undo() {
@@ -987,6 +1067,11 @@ export class JuelPlanEditor extends LitElement {
         if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) this.redo(); else this.undo(); return; }
         if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); this.redo(); return; }
         if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); this.select(this.pickable().map(el => el.id)); return; }
+        if (mod && !e.shiftKey && !e.altKey) {
+            const key = e.key.toLowerCase();
+            if (this.selected.length && 'cxd'.includes(key)) { e.preventDefault(); if (key === 'c') this.copy(); else if (key === 'x') this.cut(); else this.duplicate(); return; }
+            if (key === 'v' && this.canPaste) { e.preventDefault(); this.paste(); return; }
+        }
         if (e.key === 'Escape') { this.select([]); return; }
         if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); this.deleteSelection(); return; }
         if (e.key === '+' || e.key === '=') { this.zoom(1.25); return; }

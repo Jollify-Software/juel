@@ -576,3 +576,36 @@ test('plan editor: a picture under the plan is moved and measured, and is never 
     expect(await said()).toEqual([112, 112]);
     expect(await page.evaluate(() => (document.getElementById('plan') as any).svg)).toBe(svg);
 });
+
+test('plan editor: copies by the keys, on this storey and another, and a mirror; one undo step each', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const e = document.getElementById('plan') as any;
+        e.names = ['data-id'];
+        e.mirrorsBy = (a: Record<string, string>, _kind: string, axis: string) => axis === 'x' && a['data-up'] === 'east' ? { 'data-up': 'west' } : {};
+        e.svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><g data-fixture="level" data-level="0"><rect id="a" data-id="hall" data-up="east" x="20" y="20" width="60" height="40"/></g><g data-fixture="level" data-level="1"/></svg>';
+        e.focus();
+    });
+    const picked = (...names: string[]) => page.evaluate(names => { const e = document.getElementById('plan') as any; return e.selection.map((id: string) => names.map(n => e.itemAttributes(id)[n] ?? null)); }, names);
+    const count = () => page.evaluate(() => ((document.getElementById('plan') as any).svg.match(/<rect/g) ?? []).length);
+    await page.evaluate(() => (document.getElementById('plan') as any).select(['a']));
+    await page.keyboard.press('Control+d');
+    expect(await picked('x', 'y', 'data-id')).toEqual([['60', '60', 'hall-2']]);
+    await page.evaluate(() => (document.getElementById('plan') as any).mirror('x'));
+    expect(await picked('x', 'data-up')).toEqual([['60', 'west']]);
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    expect(await count()).toBe(1);
+    await page.evaluate(() => (document.getElementById('plan') as any).select(['a']));
+    await page.keyboard.press('Control+c');
+    await page.evaluate(() => { (document.getElementById('plan') as any).level = 1; });
+    await page.keyboard.press('Control+v');
+    expect(await picked('x', 'y')).toEqual([['20', '20']]);
+    expect(await page.evaluate(() => (document.getElementById('plan') as any).svg.split('data-level="1"')[1].includes('hall-2'))).toBe(true);
+    await page.keyboard.press('Control+x');
+    expect(await count()).toBe(1);
+    // Only to look at: nothing is pasted.
+    await page.evaluate(() => { (document.getElementById('plan') as any).readonly = true; });
+    await page.keyboard.press('Control+v');
+    expect(await count()).toBe(1);
+});
