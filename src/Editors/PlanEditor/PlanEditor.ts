@@ -3,9 +3,9 @@ import { customElement, property, query, state } from 'lit/decorators';
 import { unsafeSVG } from 'lit/directives/unsafe-svg';
 import { HistoryController } from '../../_Base/HistoryController';
 import {
-    attributesOf, centreTurn, containerFor, cornersOf, ensureIds, formatPoints, isLevelGroup, levelOf, mirrorItem, nearestEdge, nearestPoint,
-    parsePlan, parsePoints, planBounds, planItems, rectFrom, rectTurn, renameCopies, reshapeRect, serializePlan, setAttributesOf, snapAngle, snapTo,
-    SvgNs, translateItem, turnItem, turnOf, turnPoint, wholeTurn, type MirrorAxis, type Point, type TurnBy,
+    attributesOf, bulgesOf, bulgeTo, centreTurn, containerFor, cornersOf, curvedPoints, dropBulge, ensureIds, formatPoints, isLevelGroup, levelOf,
+    mirrorItem, nearestEdge, nearestPoint, parsePlan, parsePoints, planBounds, planItems, rectFrom, rectTurn, renameCopies, reshapeRect, serializePlan,
+    setAttributesOf, setBulges, sideMiddle, sidePoints, snapAngle, snapTo, splitBulge, SvgNs, translateItem, turnItem, turnOf, turnPoint, wholeTurn, type MirrorAxis, type Point, type TurnBy,
 } from './planDocument';
 
 /** A rectangle in plan units. */
@@ -35,6 +35,10 @@ let clipboard: { shapes: string[]; editor: unknown; level: number; steps: number
 /** How close (screen px) a point must be to a corner to snap to it, or to a handle or edge to pick it. */
 const SnapPx = 8;
 const HandlePx = 9;
+/** A side shorter than this on screen (px) has no handle to curve it by, unless it's curved already: its corners need the room. */
+const CurveSidePx = 48;
+/** How near straight (screen px) a side being curved settles on straight. */
+const CurveSettlePx = 5;
 /** The turn handle: how far outside the selection it stands, and how close a press must be (a finger's too), in screen px. */
 const TurnGapPx = 26, TurnGrabPx = 14;
 /** How near a quarter turn (degrees) a turn settles on it. */
@@ -75,6 +79,9 @@ const TurnSettle = 3;
  *   gets `transform="rotate(a cx cy)"` about its middle and keeps its own width and height; a polygon's, polyline's and
  *   line's points move. `turnsBy(attributes, kind)` says otherwise for a shape: the name of an attribute that holds its
  *   angle (a model's `data-rotate`), or `false` for one that doesn't turn (a circle, unless told).
+ * - **Curved sides:** where `curvesBy(attributes, kind)` names an attribute, a polygon or polyline has a round handle in the
+ *   middle of each side too: drag it out to curve the side (at most a half circle; it settles on straight nearby, Alt turns
+ *   that off), Alt+click it for a straight side. The attribute holds one number a side (see `bulgesOf`).
  * - **Copies:** `copy()` (Ctrl+C), `cut()` (Ctrl+X) and `paste()` (Ctrl+V, `canPaste`) on this storey, another, or another
  *   plan editor on the page; `duplicate()` (Ctrl+D). A copy on the same storey stands two grid steps right and down, on
  *   another in the same place. `names` are the attributes that name a shape (an app's `data-id`): a copy gets one of its own;
@@ -121,6 +128,7 @@ export class JuelPlanEditor extends LitElement {
             stroke-width: 1.5; vector-effect: non-scaling-stroke; }
         .draft.open { fill: none; }
         .handle { fill: #fff; stroke: var(--juel-accent, #3b6fd8); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: all; cursor: move; }
+        .curve-handle { cursor: grab; }
         .turn-stem { stroke: var(--juel-accent, #3b6fd8); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
         .turn-handle { cursor: grab; }
         .turn-label { fill: var(--juel-accent, #3b6fd8); stroke: var(--plan-background, var(--juel-surface, #fff)); paint-order: stroke;
@@ -163,6 +171,9 @@ export class JuelPlanEditor extends LitElement {
     @property({ attribute: false }) ghosts: PlanGhost[] = [];
     /** How a shape turns, from its attributes and kind (`rect`, `circle`…): see `TurnBy`. A circle doesn't, unless this says so. */
     @property({ attribute: false }) turnsBy: (attributes: Record<string, string>, kind: string) => TurnBy = (_, kind) => kind === 'circle' ? false : 'transform';
+
+    /** The attribute that holds a polygon's or polyline's curved sides, from its attributes and kind; undefined (as every shape is, unless this says so) for straight sides only. */
+    @property({ attribute: false }) curvesBy: (attributes: Record<string, string>, kind: string) => string | undefined = () => undefined;
 
     /** The attributes that name a shape: a copy gets names of its own (see `renameCopies`). */
     @property({ attribute: false }) names: string[] = [];
@@ -219,6 +230,8 @@ export class JuelPlanEditor extends LitElement {
         this.removeEventListener('keyup', this.onKeyup);
     }
 
+    protected willUpdate(): void { this.drawCurves(); }
+
     get selection(): string[] { return [...this.selected]; }
     get canUndo(): boolean { return !!this.history?.canUndo; }
     get canRedo(): boolean { return !!this.history?.canRedo; }
@@ -271,7 +284,38 @@ export class JuelPlanEditor extends LitElement {
         if (!this.shell) return this.svg;
         const root = this.shell.cloneNode(false) as Element;
         for (const node of Array.from(this.docGroup.childNodes)) root.appendChild(root.ownerDocument.importNode(node, true));
+        for (const drawn of Array.from(root.querySelectorAll(DrawnCurve))) drawn.remove();
         return serializePlan(root);
+    }
+
+    /** The attribute a shape's curved sides are in, when it can have them. */
+    private curvesOf(el: Element): string | undefined {
+        return el.localName === 'polygon' || el.localName === 'polyline' ? this.curvesBy(attributesOf(el), el.localName) : undefined;
+    }
+
+    /**
+     * Draws curved sides. SVG draws a polygon's sides straight, so a curved one gets a `<set>` that gives its outline on
+     * screen: its own `points` stay its corners, and its look, its place among the others and being picked stay its own.
+     * `serialize` leaves the `<set>` out.
+     */
+    private drawCurves() {
+        if (!this.docGroup) return;
+        for (const el of this.items()) {
+            if (el.localName !== 'polygon' && el.localName !== 'polyline') continue;
+            const name = this.curvesOf(el), drawn = el.querySelector(`:scope > ${DrawnCurve}`);
+            const to = name && el.hasAttribute(name) ? formatPoints(this.outlineOf(el, name)) : '';
+            if ((drawn?.getAttribute('to') ?? '') === to) continue;
+            drawn?.remove();
+            if (!to) continue;
+            const set = document.createElementNS(SvgNs, 'set');
+            setAttributesOf(set, { 'data-drawn-curve': 'true', attributeName: 'points', to, begin: '0s' });
+            el.appendChild(set);
+        }
+    }
+
+    /** A polygon's or polyline's outline, its curved sides drawn out, in its own units. */
+    private outlineOf(el: Element, name: string): Point[] {
+        return curvedPoints(parsePoints(el.getAttribute('points') ?? ''), bulgesOf(el, name), el.localName === 'polygon');
     }
 
     /** Undo/redo: adopt `text` without a new history, keeping the view. */
@@ -463,7 +507,7 @@ export class JuelPlanEditor extends LitElement {
         if (this.readonly || !centre) return;
         for (const el of els) {
             const changes = this.mirrorsBy(attributesOf(el), el.localName, axis);
-            mirrorItem(el, centre, axis, this.turnBy(el));
+            mirrorItem(el, centre, axis, this.turnBy(el), this.curvesOf(el));
             setAttributesOf(el, changes);
         }
         this.commit('mirror');
@@ -532,8 +576,11 @@ export class JuelPlanEditor extends LitElement {
     private boxOf(el: Element): Box | null {
         const shape = el as SVGGraphicsElement;
         if (typeof shape.getBBox !== 'function') return null;
-        let b: DOMRect;
-        try { b = shape.getBBox(); } catch { return null; }
+        let b: Box;
+        const curves = this.curvesOf(el);
+        // A curved outline is measured from its points: what's on screen may be a frame behind.
+        if (curves && el.hasAttribute(curves)) b = rectOf(this.outlineOf(el, curves));
+        else try { b = shape.getBBox(); } catch { return null; }
         const m = this.toDocMatrix(el);
         if (!m) return { x: b.x, y: b.y, width: b.width, height: b.height };
         const corners = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]]
@@ -717,8 +764,10 @@ export class JuelPlanEditor extends LitElement {
         }
     }
 
-    /** The selected shape's handles, in plan units: corners, points, a radius. */
-    private handles(): Point[] {
+    /** The selected shape's handles, in plan units: corners, points, a radius; then each side's middle, where its sides can curve (null for one too short). */
+    private handles(): Point[] { return this.allHandles().filter((h): h is Point => !!h); }
+
+    private allHandles(): (Point | null)[] {
         if (this.selected.length !== 1 || this.readonly) return [];
         const el = this.item(this.selected[0]);
         if (!el || (el.getAttribute('transform') && !rectTurn(el)) || (el.parentElement && (el.parentElement as Element) !== this.docGroup && !isLevelGroup(el.parentElement))) return [];
@@ -728,7 +777,30 @@ export class JuelPlanEditor extends LitElement {
             const n = (a: string) => Number(el.getAttribute(a) ?? 0) || 0;
             return [toPlan({ x: n('cx') + n('r'), y: n('cy') })];
         }
-        return ['rect', 'polygon', 'polyline', 'line'].includes(el.localName) ? cornersOf(el).map(toPlan) : [];
+        const corners = ['rect', 'polygon', 'polyline', 'line'].includes(el.localName) ? cornersOf(el) : [], curves = this.curvesOf(el);
+        if (!curves) return corners.map(toPlan);
+        const least = CurveSidePx * this.perPixel();
+        const middles = bulgesOf(el, curves).map((bulge, i) => {
+            const a = corners[i], b = corners[(i + 1) % corners.length], from = toPlan(a), to = toPlan(b);
+            return bulge || Math.hypot(to.x - from.x, to.y - from.y) >= least ? toPlan(sideMiddle(a, b, bulge)) : null;
+        });
+        return [...corners.map(toPlan), ...middles];
+    }
+
+    /** Which side's curve a handle is for; -1 for a corner's or a point's. */
+    private curveSide(el: Element, index: number): number {
+        return this.curvesOf(el) ? Math.max(index - cornersOf(el).length, -1) : -1;
+    }
+
+    /** A side's curve handle dragged to `p` (plan units). */
+    private curveTo(el: Element, side: number, p: Point, settle: boolean) {
+        const name = this.curvesOf(el)!, m = this.toDocMatrix(el.parentElement!);
+        const local = m ? new DOMPoint(p.x, p.y).matrixTransform(m.inverse()) : p;
+        const points = cornersOf(el), a = points[side], b = points[(side + 1) % points.length], bulges = bulgesOf(el, name);
+        const bulge = Math.round(bulgeTo(a, b, { x: local.x, y: local.y }) * 100) / 100;
+        const off = Math.abs(bulge) * Math.hypot(b.x - a.x, b.y - a.y) / 2 * (m ? Math.hypot(m.a, m.b) : 1);
+        bulges[side] = settle && off <= CurveSettlePx * this.perPixel() ? 0 : bulge;
+        setBulges(el, name, bulges);
     }
 
     /** A handle dragged to `p` (plan units): the shape follows. */
@@ -753,7 +825,7 @@ export class JuelPlanEditor extends LitElement {
     /** The handle under a point (plan units), or -1. */
     private handleAt(p: Point): number {
         const tolerance = HandlePx * this.perPixel();
-        return this.handles().findIndex(h => Math.hypot(h.x - p.x, h.y - p.y) <= tolerance);
+        return this.allHandles().findIndex(h => !!h && Math.hypot(h.x - p.x, h.y - p.y) <= tolerance);
     }
 
     /** Whether a press at `p` is on the turn handle (a corner's handle nearer the pointer wins). */
@@ -804,9 +876,17 @@ export class JuelPlanEditor extends LitElement {
             if (handle >= 0 && el) {
                 // Alt+click on a polygon's or polyline's point removes it (keeping three, or two).
                 if (e.altKey && (el.localName === 'polygon' || el.localName === 'polyline')) {
-                    const points = parsePoints(el.getAttribute('points') ?? '');
-                    if (points.length > (el.localName === 'polygon' ? 3 : 2)) {
+                    const points = parsePoints(el.getAttribute('points') ?? ''), curves = this.curvesOf(el), side = this.curveSide(el, handle);
+                    if (side >= 0) {
+                        const bulges = bulgesOf(el, curves!);
+                        if (!bulges[side]) return;
+                        bulges[side] = 0;
+                        setBulges(el, curves!, bulges);
+                        this.commit('reshape');
+                    } else if (points.length > (el.localName === 'polygon' ? 3 : 2)) {
+                        const bulges = curves && dropBulge(bulgesOf(el, curves), handle, el.localName === 'polygon');
                         points.splice(handle, 1);
+                        if (bulges) setBulges(el, curves!, bulges);
                         el.setAttribute('points', formatPoints(points));
                         this.commit('reshape');
                     }
@@ -949,8 +1029,9 @@ export class JuelPlanEditor extends LitElement {
         if (g.kind === 'handle') {
             const el = this.item(this.selected[0]);
             if (!el) return;
-            const p = this.snapPoint(raw, e, undefined, el);
-            this.moveHandle(el, g.handle!, p);
+            const side = this.curveSide(el, g.handle!);
+            if (side >= 0) this.curveTo(el, side, raw, !e.altKey);
+            else this.moveHandle(el, g.handle!, this.snapPoint(raw, e, undefined, el));
             this.revision++;
             this.history?.preview(this.serialize());
             return;
@@ -1035,12 +1116,29 @@ export class JuelPlanEditor extends LitElement {
         const m = this.toDocMatrix(el.parentElement!)?.inverse();
         const raw = this.toPlan(e.clientX, e.clientY);
         const local = m ? new DOMPoint(raw.x, raw.y).matrixTransform(m) : raw;
-        const points = parsePoints(el.getAttribute('points') ?? '');
-        const edge = nearestEdge(points, el.localName === 'polygon', { x: local.x, y: local.y }, SnapPx * this.perPixel());
-        if (!edge) return;
+        const points = parsePoints(el.getAttribute('points') ?? ''), closed = el.localName === 'polygon', curves = this.curvesOf(el);
+        const p = { x: local.x, y: local.y }, near = SnapPx * this.perPixel(), bulges = curves ? bulgesOf(el, curves) : [];
+        // On a curved side the point goes on the curve, which keeps its line either side of it (so no snapping).
+        for (let side = 0; side < bulges.length; side++) {
+            if (!bulges[side]) continue;
+            const b = points[(side + 1) % points.length], line = [...sidePoints(points[side], b, bulges[side]), b], on = nearestEdge(line, false, p, near);
+            if (!on) continue;
+            const from = line[on.index], to = line[on.index + 1];
+            const share = (on.index + Math.hypot(on.at.x - from.x, on.at.y - from.y) / Math.hypot(to.x - from.x, to.y - from.y)) / (line.length - 1);
+            if (share < 0.02 || share > 0.98) return;
+            points.splice(side + 1, 0, on.at);
+            el.setAttribute('points', formatPoints(points));
+            setBulges(el, curves!, splitBulge(bulges, side, share));
+            this.commit('reshape');
+            return;
+        }
+        const edge = nearestEdge(points, closed, p, near);
+        // The straight line under a curved side isn't there to be pressed.
+        if (!edge || bulges[edge.index]) return;
         const step = this.snap && !e.altKey ? this.grid : 0;
         points.splice(edge.index + 1, 0, { x: snapTo(edge.at.x, step), y: snapTo(edge.at.y, step) });
         el.setAttribute('points', formatPoints(points));
+        if (curves) setBulges(el, curves, splitBulge(bulges, edge.index, 0.5));
         this.commit('reshape');
     };
 
@@ -1161,8 +1259,10 @@ export class JuelPlanEditor extends LitElement {
 
     private renderHandles() {
         if (!this.docGroup || this.tool !== 'select') return nothing;
-        const size = HandlePx * this.perPixel();
-        return svgTemplate`${this.renderTurnHandle(size)}${this.handles().map((h, i) => svgTemplate`<rect class="handle" data-handle=${i} x=${h.x - size / 2} y=${h.y - size / 2} width=${size} height=${size}/>`)}`;
+        const size = HandlePx * this.perPixel(), el = this.selected.length === 1 ? this.item(this.selected[0]) : undefined;
+        return svgTemplate`${this.renderTurnHandle(size)}${this.allHandles().map((h, i) => !h ? nothing : el && this.curveSide(el, i) >= 0
+            ? svgTemplate`<circle class="handle curve-handle" data-handle=${i} cx=${h.x} cy=${h.y} r=${size / 2}><title>Drag to curve this side</title></circle>`
+            : svgTemplate`<rect class="handle" data-handle=${i} x=${h.x - size / 2} y=${h.y - size / 2} width=${size} height=${size}/>`)}`;
     }
 
     private renderTurnHandle(size: number) {
@@ -1180,6 +1280,14 @@ export class JuelPlanEditor extends LitElement {
 }
 
 const fmt = (n: number) => String(Math.round(n * 1000) / 1000);
+
+/** The `<set>` that draws a shape's curved sides on screen. */
+const DrawnCurve = 'set[data-drawn-curve]';
+
+function rectOf(points: Point[]): Box {
+    const xs = points.map(p => p.x), ys = points.map(p => p.y), x = Math.min(...xs), y = Math.min(...ys);
+    return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
 
 function union(boxes: Box[]): Box {
     const x = Math.min(...boxes.map(b => b.x)), y = Math.min(...boxes.map(b => b.y));

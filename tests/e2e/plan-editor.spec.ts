@@ -609,3 +609,63 @@ test('plan editor: copies by the keys, on this storey and another, and a mirror;
     await page.keyboard.press('Control+v');
     expect(await count()).toBe(1);
 });
+
+test('plan editor: a side is curved by its middle handle, drawn and picked as a curve, and the plan says only the number', async ({ page }) => {
+    await open(page);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><polygon id="a" data-room="1" points="100,150 300,150 300,250 100,250" fill="#ccc"/><polygon id="b" points="0,0 80,0 80,60 0,60" fill="#ccc"/></svg>';
+    await page.evaluate(svg => {
+        const e = document.getElementById('plan') as any;
+        e.svg = svg;
+        e.focus();
+    }, svg);
+    const plan = <T>(what: (e: any) => T) => page.evaluate(`(${what})(document.getElementById('plan'))`) as Promise<T>;
+    const at = (x: number, y: number) => page.evaluate(([x, y]) => {
+        const p = new DOMPoint(x, y).matrixTransform((document.getElementById('plan')!.shadowRoot!.querySelector('svg.view') as SVGSVGElement).getScreenCTM()!);
+        return { x: p.x, y: p.y };
+    }, [x, y]);
+    const drag = async (from: [number, number], to: [number, number]) => {
+        const a = await at(...from), b = await at(...to);
+        await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 6 }); await page.mouse.up();
+        await page.waitForTimeout(60);
+    };
+    const curveHandles = () => plan(e => e.shadowRoot.querySelectorAll('.curve-handle').length);
+    await plan(e => e.select(['a']));
+    // Off unless the app names the attribute.
+    expect(await curveHandles()).toBe(0);
+    await plan(e => { e.curvesBy = (a: any) => a['data-room'] ? 'data-bulge' : undefined; });
+    await page.waitForTimeout(50);
+    expect(await curveHandles()).toBe(4);
+    await drag([200, 150], [200, 100]);
+    expect(await attr(page, 'a', 'data-bulge')).toBe('0.5 0 0 0');
+    expect(await attr(page, 'a', 'points')).toBe('100,150 300,150 300,250 100,250');
+    // What's saved has the number and nothing the editor drew with.
+    const saved = await plan(e => e.svg as string);
+    expect(saved).toContain('data-bulge="0.5 0 0 0"');
+    expect(saved).not.toMatch(/<set|drawn/);
+    // Drawn as a curve: the bow is painted and picks the shape; the selection's box reaches its top.
+    const bow = await at(200, 110);
+    expect(await page.evaluate(({ x, y }) => document.getElementById('plan')!.shadowRoot!.elementFromPoint(x, y)?.id, bow)).toBe('a');
+    expect(await plan(e => Number(e.shadowRoot.querySelector('rect.selected').getAttribute('y')))).toBeCloseTo(100, 1);
+    // Nearly straight settles on straight, and Undo brings each back.
+    await drag([200, 100], [200, 148]);
+    expect(await attr(page, 'a', 'data-bulge')).toBeNull();
+    await page.keyboard.press('Control+z');
+    expect(await attr(page, 'a', 'data-bulge')).toBe('0.5 0 0 0');
+    await page.waitForTimeout(60);
+    expect(await page.evaluate(({ x, y }) => document.getElementById('plan')!.shadowRoot!.elementFromPoint(x, y)?.id, bow)).toBe('a');
+    // A point put on the curve leaves the line as it was; Alt+click takes the point, then the other side's curve, away.
+    const top = await at(200, 100);
+    await page.mouse.dblclick(top.x, top.y);
+    expect(await attr(page, 'a', 'points')).toBe('100,150 200,100 300,150 300,250 100,250');
+    expect(await attr(page, 'a', 'data-bulge')).toBe('0.236 0.236 0 0 0');
+    await page.keyboard.press('Control+z');
+    const side = await at(200, 100);
+    await page.keyboard.down('Alt');
+    await page.mouse.click(side.x, side.y);
+    await page.keyboard.up('Alt');
+    expect(await attr(page, 'a', 'data-bulge')).toBeNull();
+    // A shape the app doesn't name has none.
+    await plan(e => e.select(['b']));
+    await page.waitForTimeout(50);
+    expect(await curveHandles()).toBe(0);
+});

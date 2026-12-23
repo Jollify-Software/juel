@@ -380,7 +380,10 @@ drops the shape), `point` by a click. New shapes get `newAttributes` (an app's `
 `fill`…; `{id}` in a value is the shape's own id, e.g. `data-id: '{id}'`), go in the storey's group, are selected and fire `shape-created` `{ id, kind }`. Points
 snap to corners nearby, else the grid; Shift keeps a line to 45°, Alt is free. One selected shape
 shows handles: a rect's corners, a polygon's, polyline's or line's points (double-click an edge to
-add one, Alt+click a point to remove it), a circle's radius. The round handle outside the selection
+add one, Alt+click a point to remove it), a circle's radius. Where `curvesBy(attributes, kind)` names an attribute, each
+side of a polygon or polyline has a round handle in its middle to drag it into a curve, at most a half circle (Alt+click:
+straight again); the attribute holds one number a side, its middle's distance off the straight line as a share of half
+that line, above 0 to the left of the way the points go. The round handle outside the selection
 turns it about its middle (whole degrees, settling on a quarter turn nearby; Shift: 15° steps; Alt: no
 settling), several shapes together as one: a rect gets `transform="rotate(a cx cy)"` and keeps its own
 width and height, a polygon's, polyline's and line's points move. `turnsBy(attributes, kind)` returns
