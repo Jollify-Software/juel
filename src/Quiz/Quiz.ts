@@ -503,9 +503,11 @@ export class JuelQuiz extends LitElement {
         return html`
             <slot hidden @slotchange=${() => this.parts++}></slot>
             <div class="question" part="question" id="q">${this.copy(this.question())}</div>
-            <div class="pool" part="pool" data-drop="pool">${at(null)}</div>
+            <div class="board ${this.type}">
+                <div class="pool" part="pool" data-drop="pool">${at(null)}</div>
+                ${places}
+            </div>
             <div class="announce" aria-live="polite">${this.announcement}</div>
-            ${places}
             ${this.current.checked && !shown
                 ? html`<p class="verdict ${right ? 'right' : 'wrong'}" role="status">${right ? this.rightLabel : this.wrongLabel}</p>`
                 : nothing}

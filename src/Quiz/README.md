@@ -59,6 +59,8 @@ the `<blockquote>`; **Try again** resets. `show-answers` shows them placed, with
 </juel-quiz>
 ```
 
+The cards to place stand beside the pairs where there's room for both, and above them where there isn't (a phone).
+
 The left column (the list that isn't `[data-partners]`) stays in order, with a slot beside each
 entry; the partners are shuffled into the pool and dragged into the slots. A slot holds one
 partner: dropping another sends the first back to the pool. Check, Show the answer, Try again

@@ -3662,6 +3662,11 @@ juel-music.juel-music--error { color: #b00020; font-family: ui-monospace, Consol
 
     /* Match: each left entry with a slot beside it for one partner. */
     .pairs { display: grid; grid-template-columns: minmax(6em, max-content) 1fr; gap: var(--quiz-gap); margin: 0 0 var(--quiz-gap); align-items: center; }
+    /* The pool stands beside the pairs where there's room for both, so Check isn't pushed off the foot of a slide;
+       above them, as sort's is, where there isn't (a phone). */
+    .board.match { display: flex; flex-wrap: wrap; gap: var(--quiz-gap); margin: 0 0 var(--quiz-gap); }
+    .board.match .pool { flex: 1 1 10em; min-width: 10em; box-sizing: border-box; margin: 0; align-content: flex-start; }
+    .board.match .pairs { flex: 1 1 13em; margin: 0; }
     .pair { display: contents; }
     .left { font-weight: 600; }
     .left > p { margin: 0; }
@@ -3714,9 +3719,11 @@ juel-music.juel-music--error { color: #b00020; font-family: ui-monospace, Consol
             </div>`;return e0`
             <slot hidden @slotchange=${()=>this.parts++}></slot>
             <div class="question" part="question" id="q">${this.copy(this.question())}</div>
-            <div class="pool" part="pool" data-drop="pool">${d(null)}</div>
+            <div class="board ${this.type}">
+                <div class="pool" part="pool" data-drop="pool">${d(null)}</div>
+                ${h}
+            </div>
             <div class="announce" aria-live="polite">${this.announcement}</div>
-            ${h}
             ${this.current.checked&&!i?e0`<p class="verdict ${u?"right":"wrong"}" role="status">${u?this.rightLabel:this.wrongLabel}</p>`:e3}
             ${i&&this.explanation()?e0`<div class="explanation" part="explanation">${this.copy(this.explanation())}</div>`:e3}
             <div class="actions" part="actions">
