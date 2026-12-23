@@ -33,7 +33,7 @@ const External = Annotation.define<boolean>();
  *
  * Methods: `setCursor(offset)`, `revealOffset(offset)`, `insertAtCursor(text)`,
  * `wrapSelection(before, after?, placeholder?)`, `toggleLinePrefix(prefix, numbered?)`,
- * `insertBlock(text)`, `replaceRange(from, to, text)`,
+ * `insertBlock(text)`, `replaceRange(from, to, text, joinLast?)`,
  * `replaceRanges([{ from, to, text }])`, `selectedText`,
  * `setWarnings(list)`, `setDividers([{ offset, label? }])`, `focus()`,
  * `undo()`, `redo()`, `undoDepth`, `redoDepth` (the editor's own history, for an
@@ -312,14 +312,17 @@ export class JuelMarkdownEditor extends LitElement {
    * Replaces the text from `from` to `to` (offsets, clamped) with `text`, as
    * one undoable user edit; the cursor keeps its place where it can. For a
    * tool that rewrites one part of the document, such as a settings form
-   * editing the front matter.
+   * editing the front matter. With `joinLast` it goes in with the last edit,
+   * however long ago that was, so one undo takes both back: for words that
+   * come from somewhere else a letter at a time.
    */
-  replaceRange(from: number, to: number, text: string) {
+  replaceRange(from: number, to: number, text: string, joinLast = false) {
     const view = this.editorView;
     if (!view || this.readonly) return;
     const start = this.clamp(Math.min(from, to)), end = this.clamp(Math.max(from, to));
     if (view.state.sliceDoc(start, end) === text) return;
-    view.dispatch({ changes: { from: start, to: end, insert: text }, userEvent: 'input' });
+    // CodeMirror's history always joins this event to the one before.
+    view.dispatch({ changes: { from: start, to: end, insert: text }, userEvent: joinLast ? 'input.type.compose' : 'input' });
   }
 
   /**

@@ -260,3 +260,25 @@ test('writer: link text keeps WCAG AA contrast with a light accent, light and da
     expect(await linkContrast(page, '#1d1f23', '#ffffff')).toBeGreaterThanOrEqual(4.5);
     expect(await linkContrast(page, '#e8e9ec', '#1e1f22')).toBeGreaterThanOrEqual(4.5);
 });
+
+test('replaceRange with joinLast: letters that arrive one at a time are one undo step; without it, each its own', async ({ page }) => {
+    await open(page);
+    const type = (join: boolean) => page.evaluate(async join => {
+        const ed = document.getElementById('plain') as any;
+        ed.content = 'One';
+        await ed.updateComplete;
+        const from = ed.undoDepth;
+        ed.replaceRange(3, 3, '\n\nT');
+        for (const letter of 'wo') {
+            await new Promise(r => setTimeout(r, 650)); // past the editor's own half second for typing
+            ed.replaceRange(ed.content.length, ed.content.length, letter, join);
+        }
+        const steps = ed.undoDepth - from, typed = ed.content;
+        ed.undo();
+        const undone = ed.content;
+        ed.redo();
+        return { steps, typed, undone, redone: ed.content };
+    }, join);
+    expect(await type(true)).toEqual({ steps: 1, typed: 'One\n\nTwo', undone: 'One', redone: 'One\n\nTwo' });
+    expect(await type(false)).toEqual({ steps: 3, typed: 'One\n\nTwo', undone: 'One\n\nTw', redone: 'One\n\nTwo' });
+});
