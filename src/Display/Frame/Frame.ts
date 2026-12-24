@@ -16,6 +16,8 @@ import { parseAspect } from './parseAspect';
  * - `buffered`: new content loads in a hidden second iframe and swaps in when
  *   it is ready, so a reload never flashes. Ready means the `load` event, or
  *   with `ready-type="ready"`, the first message whose `type` matches.
+ *   `preventDefault()` on that `frame-message` keeps the page on show (words
+ *   are being typed in it, say); the next content loads and swaps as usual.
  * - `toViewportRect(rect)` maps a rect in the page to the window's px.
  * - `send(data)` posts to the shown frame. Messages from either frame arrive
  *   as `frame-message` `{ data, pending, reply(data) }`; `pending` is true for
@@ -190,13 +192,14 @@ export class JuelFrame extends LitElement {
             pending: fromBack,
             reply: (data: unknown) => source.postMessage(data, '*'),
         };
-        this.emit(FrameEvents.message, detail);
+        const go = this.emit(FrameEvents.message, detail, true);
 
-        if (fromBack && this.readyType && e.data?.type === this.readyType) this.swap();
+        if (go && fromBack && this.readyType && e.data?.type === this.readyType) this.swap();
     }
 
-    private emit(name: string, detail: unknown) {
-        this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
+    /** False when a `cancelable` one was cancelled. */
+    private emit(name: string, detail: unknown, cancelable = false) {
+        return this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true, cancelable }));
     }
 
     /** Lays the iframes out at the design size and scales them to fit. */

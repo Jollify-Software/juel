@@ -213,3 +213,30 @@ test('drag-to-dock: the middle of a pane makes tabs there, not in the pane besid
     await dragPane(page, 'full', 2, 0, 0.5);
     await expect.poll(() => layout(page, 'full')).toEqual([[first, last], middle]);
 });
+
+// Night 57: the drag library kept every pane and tab it was given, so a page that opened and closed a workspace grew each time.
+test('a workspace taken out of the page is let go, and one put back can still be dragged', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const w = window as any;
+        w.gone = [];
+        for (let i = 0; i < 3; i++) {
+            const mdi = document.getElementById('minimal')!.cloneNode(true) as HTMLElement;
+            mdi.id = `short-lived-${i}`;
+            document.body.append(mdi);
+            w.gone.push(new w.WeakRef(mdi));
+        }
+    });
+    await page.waitForFunction(() => (window as any).gone.every((r: any) => r.deref().shadowRoot.querySelectorAll('.pane').length === 3));
+    await page.evaluate(() => { for (const r of (window as any).gone) r.deref().remove(); });
+    const cdp = await page.context().newCDPSession(page);
+    await expect.poll(async () => {
+        await cdp.send('HeapProfiler.collectGarbage');
+        return page.evaluate(() => (window as any).gone.filter((r: any) => r.deref()).length);
+    }, { timeout: 10_000 }).toBe(0);
+
+    await page.evaluate(() => { const mdi = document.getElementById('full')!, at = mdi.nextSibling, parent = mdi.parentNode!; mdi.remove(); parent.insertBefore(mdi, at); });
+    await page.waitForTimeout(200);
+    await dragPane(page, 'full', 2, 0, 0.5);
+    await expect.poll(() => page.locator('#full').evaluate(mdi => mdi.shadowRoot!.querySelectorAll('.pane').length)).toBe(2);
+});

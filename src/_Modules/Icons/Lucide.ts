@@ -36,6 +36,7 @@ import iconSmartphone from 'data-url:lucide-static/icons/smartphone.svg';
 import iconDatabase from 'data-url:lucide-static/icons/database.svg';
 import iconServer from 'data-url:lucide-static/icons/server.svg';
 import iconCloud from 'data-url:lucide-static/icons/cloud.svg';
+import iconCloudRain from 'data-url:lucide-static/icons/cloud-rain.svg';
 import iconGlobe from 'data-url:lucide-static/icons/globe.svg';
 import iconMapPin from 'data-url:lucide-static/icons/map-pin.svg';
 import iconTruck from 'data-url:lucide-static/icons/truck.svg';
@@ -191,6 +192,7 @@ export const LucideIcons: Record<string, string> = {
     'database': iconDatabase,
     'server': iconServer,
     'cloud': iconCloud,
+    'cloud-rain': iconCloudRain,
     'globe': iconGlobe,
     'map-pin': iconMapPin,
     'truck': iconTruck,

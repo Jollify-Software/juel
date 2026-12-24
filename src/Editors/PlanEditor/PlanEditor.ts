@@ -35,6 +35,8 @@ let clipboard: { shapes: string[]; editor: unknown; level: number; steps: number
 /** How close (screen px) a point must be to a corner to snap to it, or to a handle or edge to pick it. */
 const SnapPx = 8;
 const HandlePx = 9;
+/** A line drawn thinner than `ThinLinePx` on screen (a wall, on a plan of a whole site) is shown that wide, and is picked from this near (a finger, twice it), in screen px. */
+const ThinLinePx = 1.5, LineGrabPx = 5;
 /** A side shorter than this on screen (px) has no handle to curve it by, unless it's curved already: its corners need the room. */
 const CurveSidePx = 48;
 /** How near straight (screen px) a side being curved settles on straight. */
@@ -103,6 +105,8 @@ const TurnSettle = 3;
  *   not pickable, not in the history. Two tools go with it. `underlay`: a drag moves the picture, the arrow keys nudge it (a
  *   tenth of a grid step; Shift: a whole one), and `underlay-changed` `{ underlay }` says where it is now. `measure`: two
  *   ends, by a drag or two clicks, with no snapping, fire `measured` `{ from, to, length }` in plan units; nothing is drawn.
+ * - **Thin lines:** a line or polyline that would be too thin to see at this zoom is shown 1.5 px wide (never written to
+ *   `svg`), and one with no fill is picked by a press within 5 px of it (a finger: 10).
  * - **Ghosts:** `ghosts` (`PlanGhost[]`), dashed placeholders an app shows for shapes it would
  *   place itself; pressing one draws it into the plan and drags it (`ghost-drawn` `{ ghost, id }`).
  * - **Events:** `plan-changed` `{ svg, reason }` after each change you make;
@@ -249,6 +253,10 @@ export class JuelPlanEditor extends LitElement {
             this.draft = null;
             this.snapMark = null;
         }
+        if (['svg', 'planStyle', 'revision'].some(k => changed.has(k)) || this.thinAt !== this.perPixel()) {
+            this.thinAt = this.perPixel();
+            this.showThinLines();
+        }
         // The handles and marks are sized in screen pixels, measured before this view was drawn: after a Fit, a zoom or a
         // new size on the page they were as big as the old view made them (159 px, or 1), until the next change.
         const perPixel = this.perPixel();
@@ -259,6 +267,8 @@ export class JuelPlanEditor extends LitElement {
     }
     /** Plan units per screen pixel when the handles were last drawn. */
     private drawnPerPixel = 0;
+    /** ...and when the thin lines' width was last worked out. */
+    private thinAt = 0;
 
     // --- the document ----------------------------------------------------
 
@@ -634,6 +644,31 @@ export class JuelPlanEditor extends LitElement {
         return undefined;
     }
 
+    /** What a press at `p` (plan units) picks: a line within `near` screen px of it that's drawn over what's under the pointer (`under`), else `under`. */
+    private lineOver(p: Point, under: Element | undefined, near: number): Element | undefined {
+        if (under && LineShapes.includes(under.localName)) return under;
+        let best = under, away = near * this.perPixel();
+        for (const el of this.pickable()) {
+            if (!LineShapes.includes(el.localName) || getComputedStyle(el).fill !== 'none') continue;
+            if (under && !(under.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+            const m = this.toDocMatrix(el), curves = this.curvesOf(el);
+            const points = (curves && el.hasAttribute(curves) ? this.outlineOf(el, curves) : cornersOf(el)).map(c => m ? new DOMPoint(c.x, c.y).matrixTransform(m) : c);
+            const on = nearestEdge(points, false, p, away);
+            if (on) { best = el; away = Math.hypot(on.at.x - p.x, on.at.y - p.y); }
+        }
+        return best;
+    }
+
+    /** Lines too thin to see at this zoom are shown `ThinLinePx` wide: a rule, so nothing is written to the document. */
+    private showThinLines() {
+        const style = this.renderRoot.querySelector('style.thin-lines');
+        if (!style || !this.docGroup) return;
+        const least = ThinLinePx * this.perPixel();
+        style.textContent = '';
+        const thin = this.items().filter(el => LineShapes.includes(el.localName) && !!el.id && parseFloat(getComputedStyle(el).strokeWidth) < least);
+        if (thin.length) style.textContent = `${thin.map(el => `.doc [id=${JSON.stringify(el.id)}]`).join(',\n')} { stroke-width: ${fmt(least)}px !important; }`;
+    }
+
     // --- drawing ----------------------------------------------------------
 
     /** Adds a shape on the storey shown, with `newAttributes`: selected, recorded, announced. */
@@ -894,7 +929,7 @@ export class JuelPlanEditor extends LitElement {
                 }
                 this.gesture = { kind: 'handle', ...base, handle };
             } else {
-                const hit = this.itemAt(e.target);
+                const hit = this.lineOver(raw, this.itemAt(e.target), e.pointerType === 'touch' ? LineGrabPx * 2 : LineGrabPx);
                 if (hit) {
                     if (e.shiftKey) this.select(this.selected.includes(hit.id) ? this.selected.filter(id => id !== hit.id) : [...this.selected, hit.id]);
                     else if (!this.selected.includes(hit.id)) this.select([hit.id]);
@@ -1108,8 +1143,19 @@ export class JuelPlanEditor extends LitElement {
         }
     }
 
-    /** A double-click on an edge of the selected polygon or polyline adds a point there. */
+    /**
+     * A double-click finishes the polygon or polyline being drawn (a press can't tell: a browser's `pointerdown` has no
+     * click count). With Select, on an edge of the selected one, it adds a point there.
+     */
     private onDoubleClick = (e: MouseEvent) => {
+        if (this.draft && (this.tool === 'polygon' || this.tool === 'polyline')) {
+            // Its second press left a point on, or a hair from, the first's.
+            const points = this.draft.points, [a, b] = points.slice(-2);
+            if (b && Math.hypot(b.x - a.x, b.y - a.y) <= SnapPx * this.perPixel()) this.draft = { ...this.draft, points: points.slice(0, -1) };
+            // Two corners aren't a polygon yet: they stay, for the next one.
+            if (this.tool === 'polyline' || this.draft.points.length !== 2) this.finishDraft();
+            return;
+        }
         if (this.tool !== 'select' || this.readonly || this.selected.length !== 1) return;
         const el = this.item(this.selected[0]);
         if (!el || el.getAttribute('transform') || (el.localName !== 'polygon' && el.localName !== 'polyline')) return;
@@ -1200,7 +1246,7 @@ export class JuelPlanEditor extends LitElement {
     render() {
         const v = this.view;
         void this.revision;
-        return html`<style class="levels"></style><style class="plan-style"></style>
+        return html`<style class="levels"></style><style class="plan-style"></style><style class="thin-lines"></style>
             <svg class="view" viewBox="${v.x} ${v.y} ${v.width} ${v.height}" preserveAspectRatio="xMidYMid meet"
                 @pointerdown=${this.onPointerDown} @pointermove=${this.onPointerMove} @pointerup=${this.onPointerUp}
                 @pointercancel=${this.onPointerUp} @dblclick=${this.onDoubleClick} @wheel=${this.onWheel} role="img" aria-label="Plan">
@@ -1281,6 +1327,8 @@ export class JuelPlanEditor extends LitElement {
 
 const fmt = (n: number) => String(Math.round(n * 1000) / 1000);
 
+/** The shapes drawn as lines, when they have no fill. */
+const LineShapes = ['line', 'polyline'];
 /** The `<set>` that draws a shape's curved sides on screen. */
 const DrawnCurve = 'set[data-drawn-curve]';
 

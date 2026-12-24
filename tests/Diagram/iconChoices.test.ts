@@ -33,6 +33,11 @@ describe('filterIconChoices', () => {
         expect(labels('STAFF')).toEqual(['Person', 'Team']);
     });
 
+    test('from the start of a word, not its middle', () => {
+        expect(labels('rain')).toEqual(['Rain']);
+        expect(labels('train')).toEqual(['Education']);
+    });
+
     test('every word must match', () => {
         expect(labels('money finance')).toEqual(['Money', 'Pounds']);
         expect(labels('money rocket')).toEqual([]);

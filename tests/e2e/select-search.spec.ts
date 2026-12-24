@@ -71,3 +71,23 @@ test('select search: a click on an option chooses it', async ({ page }) => {
     await expect(page.locator('#font-selected')).toHaveText('monospace');
     await expect(font.getByRole('combobox')).toHaveValue('Monospace');
 });
+
+test('select search: a click on a chosen name picks it all out, so typing takes its place; a second click places the cursor', async ({ page }) => {
+    const font = page.locator('#font-select');
+    const field = font.getByRole('combobox');
+    await field.click();
+    await page.keyboard.type('geo');
+    await page.keyboard.press('Enter');
+    await expect(field).toHaveValue('Georgia');
+    await field.blur();
+    await field.click();
+    await page.keyboard.type('g');
+    await expect(field).toHaveValue('g');
+    await page.keyboard.press('Escape');
+    await field.blur();
+    await field.click();
+    await field.click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('x');
+    await expect(field).toHaveValue('Georgiax');
+});

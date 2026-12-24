@@ -22,6 +22,8 @@ export class JuelCheck extends JuelComponent {
       appearance: none;
       width: 24px;
       height: 24px;
+      /* No margin on the label's side: the gap is the label's own padding, so a click there ticks the box too. */
+      margin: 3px 0 3px 4px;
       border: 2px solid var(--juel-accent, var(--primary, #007bff));
       border-radius: 4px;
       outline: none;
@@ -46,9 +48,13 @@ export class JuelCheck extends JuelComponent {
       background-color: var(--juel-accent-contrast, white);
     }
     .checkbox-container label {
-      margin-left: 8px;
+      display: flex;
+      align-items: center;
+      align-self: stretch;
+      padding-left: 11px;
       font-size: 14px;
       color: inherit;
+      cursor: pointer;
     }
   `;
 

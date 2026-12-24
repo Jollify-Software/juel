@@ -105,12 +105,15 @@ function clippedByAncestor(el: Element, r: DOMRect): boolean {
     return false;
 }
 
-/** Scrolls `el` (and the frames it's in) just enough to show it: in the window, and in any scrolling box it's in. */
+/**
+ * Scrolls `el` (and the frames it's in) just enough to show it: in the window, and in any scrolling box it's in.
+ * At once, even where the page scrolls smoothly: the hand reads where `el` is straight after.
+ */
 export function bringIntoView(el: Element): void {
     const r = el.getBoundingClientRect();
     const win = windowOf(el);
     const outside = r.bottom < 0 || r.right < 0 || r.top > win.innerHeight || r.left > win.innerWidth;
-    if (outside || r.top < 0 || r.bottom > win.innerHeight || clippedByAncestor(el, r)) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (outside || r.top < 0 || r.bottom > win.innerHeight || clippedByAncestor(el, r)) el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
     try {
         const frame = win.frameElement;
         if (frame) bringIntoView(frame);

@@ -215,6 +215,50 @@ test('drawing: a polyline ends with Enter; Backspace takes a point back; Shift k
     expect(s.attrs.points).toBe('100,400 160,400');
 });
 
+test('drawing: a double-click finishes a polyline and a polygon, and two corners stay for the third', async ({ page }) => {
+    await open(page);
+    const press = async (x: number, y: number, times = 1) => {
+        const p = await at(page, x, y);
+        await (times === 2 ? page.mouse.dblclick(p.x, p.y) : page.mouse.click(p.x, p.y));
+    };
+    await tool(page, 'polyline');
+    await press(100, 400);
+    await press(160, 400, 2);
+    const line = await lastShape(page);
+    expect(line.tag).toBe('polyline');
+    expect(line.attrs.points).toBe('100,400 160,400');
+    await tool(page, 'polygon');
+    // Well inside the plan: its bottom edge can be off the page where the fonts are taller.
+    await press(300, 320);
+    await press(360, 320, 2);
+    expect((await lastShape(page)).id).toBe(line.id);
+    await press(360, 360, 2);
+    const shape = await lastShape(page);
+    expect(shape.tag).toBe('polygon');
+    expect(shape.attrs.points).toBe('300,320 360,320 360,360');
+});
+
+test('a line too thin to see on a big plan is drawn wide enough to see, and is picked from near it', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => { (document.getElementById('plan') as any).svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12000 8000"><rect id="site" x="0" y="0" width="12000" height="8000" fill="#eee"/>'
+        + '<polyline id="wall" fill="none" stroke="#666" stroke-width="4" points="3000,3000 6000,3000"/></svg>'; });
+    await page.waitForTimeout(300);
+    const p = await at(page, 4500, 3000);
+    const width = () => page.evaluate(() => { const el = document.getElementById('plan')!.shadowRoot!.getElementById('wall') as unknown as SVGGraphicsElement; return parseFloat(getComputedStyle(el).strokeWidth) * el.getScreenCTM()!.a; });
+    expect(await width()).toBeCloseTo(1.5, 1);
+    await page.mouse.click(p.x, p.y + 4);
+    expect(await selection(page)).toEqual(['wall']);
+    // Further off, it's what is under the pointer.
+    await page.mouse.click(p.x, p.y + 12);
+    expect(await selection(page)).toEqual(['site']);
+    // Zoomed in, the line is its own width again; the plan itself never changed.
+    await page.evaluate(() => (document.getElementById('plan') as any).zoom(40));
+    await page.waitForTimeout(200);
+    expect(await width()).toBeGreaterThan(3);
+    expect(await attr(page, 'wall', 'stroke-width')).toBe('4');
+    expect(await page.evaluate(() => (document.getElementById('plan') as any).svg)).not.toContain('px');
+});
+
 test('drawing: a circle by dragging its radius; a point by a click', async ({ page }) => {
     await open(page);
     await tool(page, 'circle');

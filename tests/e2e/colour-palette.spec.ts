@@ -91,3 +91,16 @@ test('an unset swatch is unchanged without the look, and shows the "no colour" s
     await page.locator('#unset').evaluate(el => { (el as any).value = '#ff0000'; });
     await expect.poll(() => unsetMark(page, 'unset')).toBe('none');
 });
+
+test('colour: Escape gives the keyboard back to the swatch, whose name says which colour it is', async ({ page }) => {
+    await page.goto('examples/Editors/Colour/colour.html');
+    await page.waitForFunction(() => (window as any).exampleReady);
+    await page.evaluate(() => { const el = document.querySelector('#picker')!; el.setAttribute('aria-label', 'Accent colour'); (el as any).requestUpdate(); });
+    const swatch = page.locator('#picker').getByRole('button', { name: 'Choose colour: Accent colour' });
+    await swatch.focus();
+    await page.keyboard.press('Enter');
+    await page.locator('#picker input[type=text]').focus();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#picker .popup')).toBeHidden();
+    expect(await page.evaluate(() => document.querySelector('#picker')!.shadowRoot!.activeElement?.classList.contains('swatch'))).toBe(true);
+});

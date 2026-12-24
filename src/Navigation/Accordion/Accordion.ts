@@ -57,7 +57,8 @@ export class JuelAccordionSection extends JuelComponent {
       box-shadow: inset 0 -1px 0 rgba(0,0,0,.125);
     }
     .header:focus-visible {
-      outline: 2px solid var(--active, #0d6efd);
+      /* Not --active: that's the open header's pale background, and the ring couldn't be seen on it. */
+      outline: 2px solid var(--focus-color, var(--juel-focus, #0d6efd));
       outline-offset: -2px;
     }
     .icon {
