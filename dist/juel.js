@@ -405,6 +405,8 @@ ${ih} body {
         /* A label stays on one line: a narrow group overflows its container rather than
            wrapping "Room (any shape)" onto three lines inside one segment. */
         juel-button::part(button) { white-space: nowrap; }
+        /* The ring for the keyboard goes inside: outside, the group's rounded box cuts it off and only a sliver shows. */
+        juel-button::part(button):focus-visible { outline-offset: -2px; }
         :host([stretch]) { display: flex; }
         :host([stretch]) .group { display: flex; flex: 1 1 auto; min-width: 0; }
         :host([stretch]) juel-button { flex: 1 1 0; min-width: var(--segmented-min, 24px); --button-group-width: 100%; --button-width: 100%; }
@@ -4628,7 +4630,8 @@ juel-music.juel-music--error { color: #b00020; font-family: ui-monospace, Consol
       box-shadow: inset 0 -1px 0 rgba(0,0,0,.125);
     }
     .header:focus-visible {
-      outline: 2px solid var(--active, #0d6efd);
+      /* Not --active: that's the open header's pale background, and the ring couldn't be seen on it. */
+      outline: 2px solid var(--focus-color, var(--juel-focus, #0d6efd));
       outline-offset: -2px;
     }
     .icon {

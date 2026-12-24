@@ -40,6 +40,8 @@ export class JuelSegmented extends LitElement {
         /* A label stays on one line: a narrow group overflows its container rather than
            wrapping "Room (any shape)" onto three lines inside one segment. */
         juel-button::part(button) { white-space: nowrap; }
+        /* The ring for the keyboard goes inside: outside, the group's rounded box cuts it off and only a sliver shows. */
+        juel-button::part(button):focus-visible { outline-offset: -2px; }
         :host([stretch]) { display: flex; }
         :host([stretch]) .group { display: flex; flex: 1 1 auto; min-width: 0; }
         :host([stretch]) juel-button { flex: 1 1 0; min-width: var(--segmented-min, 24px); --button-group-width: 100%; --button-width: 100%; }
