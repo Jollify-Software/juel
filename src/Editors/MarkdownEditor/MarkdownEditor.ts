@@ -8,7 +8,7 @@ import { redo, redoDepth, selectAll, undo, undoDepth } from '@codemirror/command
 import { findNext, openSearchPanel, SearchQuery, setSearchQuery } from '@codemirror/search';
 import { FrontMatter, proseFont, writerLook } from './WriterLook';
 import { dividers, MarkdownDivider, setDividersEffect } from './Dividers';
-import { frontMatterChip, frontMatterMerged, selectBody } from './FrontMatterChip';
+import { appEdit, frontMatterChip, frontMatterMerged, selectBody } from './FrontMatterChip';
 import { cellsPaste } from './CellsPaste';
 import { listCarryOn } from './ListCarryOn';
 import { codeCarryOn } from './CodeCarryOn';
@@ -322,7 +322,7 @@ export class JuelMarkdownEditor extends LitElement {
     const start = this.clamp(Math.min(from, to)), end = this.clamp(Math.max(from, to));
     if (view.state.sliceDoc(start, end) === text) return;
     // CodeMirror's history always joins this event to the one before.
-    view.dispatch({ changes: { from: start, to: end, insert: text }, userEvent: joinLast ? 'input.type.compose' : 'input' });
+    view.dispatch({ changes: { from: start, to: end, insert: text }, ...(joinLast ? { userEvent: 'input.type.compose', annotations: appEdit.of(true) } : { userEvent: 'input' }) });
   }
 
   /**

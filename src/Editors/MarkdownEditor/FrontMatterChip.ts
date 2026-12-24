@@ -145,6 +145,9 @@ export function selectBody(view: EditorView): boolean {
 /** The writer's own edits at the keyboard or with the mouse; the editor's API (`replaceRange`…) uses plain `input`. */
 const WriterEdits = ['input.type', 'input.paste', 'input.drop', 'delete', 'move.drop'];
 
+/** On an edit by the app that joins the last one (`replaceRange` with `joinLast`): typing to the history, but not to the chip's guard. */
+export const appEdit = Annotation.define<boolean>();
+
 /** On a paste whose front matter was merged into the old one (UX-FIXES W2.4): the editor fires `front-matter-merged`. */
 export const frontMatterMerged = Annotation.define<boolean>();
 
@@ -193,7 +196,7 @@ function pastedFrontMatter(tr: Transaction): { fromA: number; toA: number; text:
  */
 function guardChip(field: StateField<ChipState>) {
   return EditorState.transactionFilter.of(tr => {
-    if (!tr.docChanged || !WriterEdits.some(e => tr.isUserEvent(e))) return tr;
+    if (!tr.docChanged || tr.annotation(appEdit) || !WriterEdits.some(e => tr.isUserEvent(e))) return tr;
     const start = tr.startState;
     const chip = start.field(field, false);
     const range = chip && !chip.expanded ? frontMatterRange(start) : null;

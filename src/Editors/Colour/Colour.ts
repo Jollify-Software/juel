@@ -158,6 +158,8 @@ export class Colour extends LitElement {
         if (e.key !== 'Escape' || !this.open) return;
         e.stopPropagation();
         e.preventDefault();
+        // The keyboard goes back to the swatch: what it was on goes with the popup.
+        if (this.shadowRoot?.activeElement) this.shadowRoot.querySelector<HTMLElement>('.swatch')?.focus();
         this.open = false;
     };
 
@@ -234,7 +236,7 @@ export class Colour extends LitElement {
     render() {
         const hex = this.toHex(this.value);
         return html`
-            <juel-button type="plain" class="swatch ${this.value ? '' : 'empty'}" style="--background-color: ${this.value}; --hover-background-color: ${this.value}" @click=${() => this.open = !this.open} button-label="Choose colour" title="Choose colour"></juel-button>
+            <juel-button type="plain" class="swatch ${this.value ? '' : 'empty'}" style="--background-color: ${this.value}; --hover-background-color: ${this.value}" @click=${() => this.open = !this.open} button-label=${['Choose colour', this.getAttribute('aria-label')].filter(Boolean).join(': ')} title="Choose colour"></juel-button>
             <div class="popup ${this.end ? 'end' : ''} ${this.up ? 'up' : ''}" ?open=${this.open}>
                 <input type="color" .value=${hex} @input=${this.handleColorInput} />
                 <input type="text" .value=${hex} @change=${this.handleHexInput} />

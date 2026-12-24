@@ -282,3 +282,17 @@ test('replaceRange with joinLast: letters that arrive one at a time are one undo
     expect(await type(true)).toEqual({ steps: 1, typed: 'One\n\nTwo', undone: 'One', redone: 'One\n\nTwo' });
     expect(await type(false)).toEqual({ steps: 3, typed: 'One\n\nTwo', undone: 'One\n\nTw', redone: 'One\n\nTwo' });
 });
+
+test('replaceRange with joinLast can change the folded front matter, in the last edit\'s undo step', async ({ page }) => {
+    await open(page);
+    expect(await page.evaluate(async () => {
+        const ed = document.querySelector('juel-markdown-editor[front-matter-chip]') as any;
+        ed.content = '---\ntitle: Rivers\n---\n\n# Rivers\n';
+        await ed.updateComplete;
+        ed.replaceRange(25, 31, 'Canals');
+        ed.replaceRange(0, 22, '---\ntitle: Canals\n---\n', true);
+        const both = ed.content;
+        ed.undo();
+        return [both, ed.content];
+    })).toEqual(['---\ntitle: Canals\n---\n\n# Canals\n', '---\ntitle: Rivers\n---\n\n# Rivers\n']);
+});
