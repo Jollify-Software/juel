@@ -224,7 +224,7 @@ test('a workspace taken out of the page is let go, and one put back can still be
             const mdi = document.getElementById('minimal')!.cloneNode(true) as HTMLElement;
             mdi.id = `short-lived-${i}`;
             document.body.append(mdi);
-            w.gone.push(new WeakRef(mdi));
+            w.gone.push(new w.WeakRef(mdi));
         }
     });
     await page.waitForFunction(() => (window as any).gone.every((r: any) => r.deref().shadowRoot.querySelectorAll('.pane').length === 3));
