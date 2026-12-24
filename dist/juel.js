@@ -1324,6 +1324,8 @@ juel-music.juel-music--error { color: #b00020; font-family: ui-monospace, Consol
       appearance: none;
       width: 24px;
       height: 24px;
+      /* No margin on the label's side: the gap is the label's own padding, so a click there ticks the box too. */
+      margin: 3px 0 3px 4px;
       border: 2px solid var(--juel-accent, var(--primary, #007bff));
       border-radius: 4px;
       outline: none;
@@ -1348,9 +1350,13 @@ juel-music.juel-music--error { color: #b00020; font-family: ui-monospace, Consol
       background-color: var(--juel-accent-contrast, white);
     }
     .checkbox-container label {
-      margin-left: 8px;
+      display: flex;
+      align-items: center;
+      align-self: stretch;
+      padding-left: 11px;
       font-size: 14px;
       color: inherit;
+      cursor: pointer;
     }
   `,ky([tp({type:String})],kw.prototype,"label",void 0),ky([tp({type:String})],kw.prototype,"glyph",void 0),ky([tp({type:Boolean,reflect:!0})],kw.prototype,"value",void 0),kw=ky([tu("juel-check")],kw);var kx=function(e,t,r,n){var i,o=arguments.length,a=o<3?t:null===n?n=Object.getOwnPropertyDescriptor(t,r):n;if("object"==typeof Reflect&&"function"==typeof Reflect.decorate)a=Reflect.decorate(e,t,r,n);else for(var s=e.length-1;s>=0;s--)(i=e[s])&&(a=(o<3?i(a):o>3?i(t,r,a):i(t,r))||a);return o>3&&a&&Object.defineProperty(t,r,a),a};let kS=class extends tc{handleInput(e){let t=e.target;this.value=t.value,this.dispatchEvent(new CustomEvent("value-changed",{detail:{value:this.value},bubbles:!0,composed:!0}))}render(){return e0`
       ${this.label?e0`<label for="input">${this.label}</label>`:""}
