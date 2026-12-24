@@ -194,6 +194,23 @@ test('a target below a scrolling box\'s fold (still in the window) is scrolled i
     expect(await page.evaluate(() => document.getElementById('fold-box')!.scrollTop)).toBeGreaterThan(0);
 });
 
+test('where a page scrolls smoothly, the hand waits for no animation: the click lands on the target', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const box = document.createElement('div');
+        box.id = 'smooth-box';
+        box.style.cssText = 'position: fixed; left: 20px; top: 10px; width: 260px; height: 120px; overflow-y: auto; scroll-behavior: smooth; background: white; z-index: 10;';
+        box.innerHTML = '<div style="height: 3000px"></div><button id="smooth-target">Far down</button><div style="height: 400px"></div>';
+        document.body.appendChild(box);
+        (window as any).smoothClicks = 0;
+        box.querySelector('#smooth-target')!.addEventListener('click', () => (window as any).smoothClicks++);
+    });
+    await page.evaluate(() => (window as any).juel.demo.play([{ click: '#smooth-target', timeout: 2000 }], { speed: 8 }));
+    await expect.poll(async () => (await ends(page)).length, { timeout: 15_000 }).toBe(1);
+    expect((await ends(page))[0]).toMatchObject({ result: 'finished' });
+    expect(await page.evaluate(() => (window as any).smoothClicks)).toBe(1);
+});
+
 test('coach mode: a target below a scrolling box\'s fold is scrolled into sight, so the person can click it', async ({ page }) => {
     await open(page);
     await page.evaluate(() => {
