@@ -215,6 +215,28 @@ test('drawing: a polyline ends with Enter; Backspace takes a point back; Shift k
     expect(s.attrs.points).toBe('100,400 160,400');
 });
 
+test('drawing: a double-click finishes a polyline and a polygon, and two corners stay for the third', async ({ page }) => {
+    await open(page);
+    const press = async (x: number, y: number, times = 1) => {
+        const p = await at(page, x, y);
+        await (times === 2 ? page.mouse.dblclick(p.x, p.y) : page.mouse.click(p.x, p.y));
+    };
+    await tool(page, 'polyline');
+    await press(100, 400);
+    await press(160, 400, 2);
+    const line = await lastShape(page);
+    expect(line.tag).toBe('polyline');
+    expect(line.attrs.points).toBe('100,400 160,400');
+    await tool(page, 'polygon');
+    await press(300, 400);
+    await press(360, 400, 2);
+    expect((await lastShape(page)).id).toBe(line.id);
+    await press(360, 440, 2);
+    const shape = await lastShape(page);
+    expect(shape.tag).toBe('polygon');
+    expect(shape.attrs.points).toBe('300,400 360,400 360,440');
+});
+
 test('drawing: a circle by dragging its radius; a point by a click', async ({ page }) => {
     await open(page);
     await tool(page, 'circle');

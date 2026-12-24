@@ -1108,8 +1108,19 @@ export class JuelPlanEditor extends LitElement {
         }
     }
 
-    /** A double-click on an edge of the selected polygon or polyline adds a point there. */
+    /**
+     * A double-click finishes the polygon or polyline being drawn (a press can't tell: a browser's `pointerdown` has no
+     * click count). With Select, on an edge of the selected one, it adds a point there.
+     */
     private onDoubleClick = (e: MouseEvent) => {
+        if (this.draft && (this.tool === 'polygon' || this.tool === 'polyline')) {
+            // Its second press left a point on, or a hair from, the first's.
+            const points = this.draft.points, [a, b] = points.slice(-2);
+            if (b && Math.hypot(b.x - a.x, b.y - a.y) <= SnapPx * this.perPixel()) this.draft = { ...this.draft, points: points.slice(0, -1) };
+            // Two corners aren't a polygon yet: they stay, for the next one.
+            if (this.tool === 'polyline' || this.draft.points.length !== 2) this.finishDraft();
+            return;
+        }
         if (this.tool !== 'select' || this.readonly || this.selected.length !== 1) return;
         const el = this.item(this.selected[0]);
         if (!el || el.getAttribute('transform') || (el.localName !== 'polygon' && el.localName !== 'polyline')) return;
