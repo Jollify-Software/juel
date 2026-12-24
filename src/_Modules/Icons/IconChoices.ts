@@ -69,6 +69,7 @@ export const IconChoices: readonly IconChoice[] = [
     choice('sprout', 'Sprout', 'grow plant start'),
     choice('recycle', 'Recycle', 'green environment'),
     choice('sun', 'Sun', 'weather day'),
+    choice('cloud-rain', 'Rain', 'weather wet water shower'),
     choice('camera', 'Camera', 'photo picture'),
     choice('video', 'Video', 'film camera'),
     choice('music', 'Music', 'song audio'),
@@ -77,11 +78,11 @@ export const IconChoices: readonly IconChoice[] = [
     choice('circle', 'Circle', 'shape dot'),
 ];
 
-/** The choices whose name or other words have every word of `search`, in their usual order. */
+/** The choices whose name or other words start with every word of `search`, in their usual order: "rain" isn't in "training". */
 export function filterIconChoices(icons: readonly IconChoice[], search: string): IconChoice[] {
     const terms = search.toLowerCase().split(/\s+/).filter(Boolean);
     return icons.filter(icon => {
-        const text = `${icon.label} ${icon.words ?? ''} ${icon.glyph.replace(/^lucide-/, '').replace(/-/g, ' ')}`.toLowerCase();
-        return terms.every(term => text.includes(term));
+        const text = ` ${icon.label} ${icon.words ?? ''} ${icon.glyph.replace(/^lucide-/, '').replace(/-/g, ' ')}`.toLowerCase();
+        return terms.every(term => text.includes(` ${term}`));
     });
 }
