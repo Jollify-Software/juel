@@ -313,7 +313,14 @@ export class JuelSelect extends LitElement {
 
   private handleToggle() {
     if (this.open) this.closeList();
-    else { this.openList(); this.comboInput?.focus(); }
+    else { this.openList(); this.comboInput?.focus(); this.comboInput?.select(); }
+  }
+
+  /** The click that opens the list picks out the chosen name, so typing searches afresh; a second one places the cursor. */
+  private handleComboClick() {
+    if (this.open) return;
+    this.openList();
+    if (!this.typing) this.comboInput?.select();
   }
 
   private handleComboBlur() {
@@ -479,7 +486,7 @@ export class JuelSelect extends LitElement {
             .value=${this.typing ? this.searchTerm : this.chosenText()}
             @input=${this.handleComboInput}
             @keydown=${this.handleComboKeydown}
-            @click=${() => this.openList()}
+            @click=${this.handleComboClick}
             @blur=${this.handleComboBlur} />
           <button class="toggle" part="toggle" type="button" tabindex="-1" aria-hidden="true"
             @mousedown=${(e: Event) => e.preventDefault()} @click=${this.handleToggle}>▾</button>
