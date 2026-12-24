@@ -228,13 +228,14 @@ test('drawing: a double-click finishes a polyline and a polygon, and two corners
     expect(line.tag).toBe('polyline');
     expect(line.attrs.points).toBe('100,400 160,400');
     await tool(page, 'polygon');
-    await press(300, 400);
-    await press(360, 400, 2);
+    // Well inside the plan: its bottom edge can be off the page where the fonts are taller.
+    await press(300, 320);
+    await press(360, 320, 2);
     expect((await lastShape(page)).id).toBe(line.id);
-    await press(360, 440, 2);
+    await press(360, 360, 2);
     const shape = await lastShape(page);
     expect(shape.tag).toBe('polygon');
-    expect(shape.attrs.points).toBe('300,400 360,400 360,440');
+    expect(shape.attrs.points).toBe('300,320 360,320 360,360');
 });
 
 test('a line too thin to see on a big plan is drawn wide enough to see, and is picked from near it', async ({ page }) => {
