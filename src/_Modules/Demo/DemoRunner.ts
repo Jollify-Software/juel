@@ -961,6 +961,7 @@ export class DemoRun {
                 tell(remote.frame, { juelDemo: "watch", id: watching, selector: remote.selector, kind: step.action });
             }
             let measuring = false;
+            let revealed: RemoteTarget | null = null;
             let ticks = 0;
             const poll = setInterval(() => {
                 if (this.stopping || this.restarting) { finish("next"); return; }
@@ -980,8 +981,12 @@ export class DemoRun {
                     }
                     if (measuring) return;
                     measuring = true;
-                    void findRemote(remote).then(found => {
+                    // Scrolled into sight once in each frame, as below for the page's own targets.
+                    const asked = remote, reveal = revealed !== asked;
+                    if (reveal) bringIntoView(asked.frame);
+                    void findRemote(asked, reveal).then(found => {
                         measuring = false;
+                        if (found) revealed = asked;
                         if (!finished) this.place(found?.shown ? found.rect : null);
                     });
                     return;

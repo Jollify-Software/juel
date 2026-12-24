@@ -175,6 +175,37 @@ test('coach mode in a sandboxed frame: the agent says when the person clicks the
     expect((await ends(page))[0]).toMatchObject({ result: 'finished' });
 });
 
+test('coach mode: a target below a sandboxed frame\'s fold is scrolled into sight once, so the person can press it', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const frame = document.createElement('iframe');
+        frame.id = 'tall';
+        frame.setAttribute('sandbox', 'allow-scripts');
+        frame.style.cssText = 'position: fixed; left: 20px; top: 10px; width: 300px; height: 160px; background: white; z-index: 10;';
+        frame.srcdoc = "<!doctype html><html style='scroll-behavior: smooth'><head><script src='../../dist/juel.js'><\/script></head><body><div style='height: 1500px'></div>"
+            + "<button id='far'>Far down</button><div style='height: 900px'></div><script>juel.demo.agent();<\/script></body></html>";
+        document.body.appendChild(frame);
+    });
+    const far = page.frameLocator('#tall').locator('#far');
+    await far.waitFor();
+    await page.waitForTimeout(500);
+    await page.evaluate(() => (window as any).juel.demo.coach([{ dblclick: { frame: document.getElementById('tall'), selector: '#far' }, say: 'Press it twice.' }]));
+    const ring = page.locator('juel-ghost').locator('.ring');
+    await expect.poll(async () => { const b = await ring.boundingBox().catch(() => null); return !!b && b.y + b.height / 2 > 10 && b.y + b.height / 2 < 170; }).toBe(true);
+    // Only once: she can scroll away herself, and it stays where she put it.
+    await page.mouse.move(150, 60);
+    await page.mouse.wheel(0, -900);
+    await page.waitForTimeout(1200);
+    const away = (await ring.boundingBox())!;
+    expect(away.y).toBeGreaterThan(170);
+    await page.mouse.wheel(0, 900);
+    await page.waitForTimeout(1200);
+    const box = (await ring.boundingBox())!;
+    await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+    await expect.poll(async () => (await ends(page)).length).toBe(1);
+    expect((await ends(page))[0]).toMatchObject({ result: 'finished' });
+});
+
 test('a target below a scrolling box\'s fold (still in the window) is scrolled into view before the click', async ({ page }) => {
     await open(page);
     await page.evaluate(() => {
