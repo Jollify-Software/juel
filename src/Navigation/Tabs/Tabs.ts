@@ -299,6 +299,26 @@ export class JuelTabs extends NavigationBase {
     `;
   }
 
+  connectedCallback() {
+    super.connectedCallback();
+    // Put back in the page: its tabs are wired for dragging again.
+    if (this.hasUpdated && this.reorderable) this.requestUpdate();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._unwireReordering();
+  }
+
+  // interactjs keeps every tab it was given until it's told to let go, and
+  // through it the whole page round that tab.
+  private _wired = new Set<HTMLElement>();
+
+  private _unwireReordering() {
+    for (const tab of this._wired) interact(tab).unset();
+    this._wired.clear();
+  }
+
   updated(changedProperties: PropertyValues) {
     // Catches selectedIndex being set from outside (e.g. a controlling
     // parent like juel-mdi binding .selectedIndex=), so identity tracking
@@ -308,7 +328,8 @@ export class JuelTabs extends NavigationBase {
       this._selectedTab = this._tabs?.[this.selectedIndex];
     }
     this._updateTabs();
-    if (this.reorderable) {
+    this._unwireReordering();
+    if (this.reorderable && this.isConnected) {
       this._wireReordering();
     }
   }
@@ -324,7 +345,7 @@ export class JuelTabs extends NavigationBase {
 
     tabElements.forEach((el) => {
       const tab = el as HTMLElement;
-      interact(tab).unset();
+      this._wired.add(tab);
 
       interact(tab)
         .draggable({

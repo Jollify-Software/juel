@@ -188,10 +188,13 @@ export class JuelMdi extends LitElement {
         this._channel.addEventListener('message', (e) => this._receiveBroadcast(e.data));
         // A folding phone opened out, or closed: tabs or panes, without a reload.
         this._stopMobileWatch = onMobileChange(() => this.requestUpdate());
+        // Put back in the page: its panes are wired for dragging again.
+        if (this.hasUpdated) this.requestUpdate();
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
+        this._unwireDocking();
         this._stopMobileWatch?.();
         this._stopMobileWatch = undefined;
         this._observer?.disconnect();
@@ -815,10 +818,11 @@ export class JuelMdi extends LitElement {
     // every render since Lit may reuse or replace these elements.
     private _wireDocking() {
         const root = this.shadowRoot;
-        if (!root || this.useTabs()) return;
+        this._unwireDocking();
+        if (!root || !this.isConnected || this.useTabs()) return;
 
         root.querySelectorAll<HTMLElement>('.pane[data-panel-id] > .pane-title').forEach(handle => {
-            interact(handle).unset();
+            this._wired.add(handle);
             interact(handle).draggable({
                 // A press on the panel's header content (its toolbar) isn't a drag.
                 ignoreFrom: '[slot^="header-"], .pane-header',
@@ -851,7 +855,7 @@ export class JuelMdi extends LitElement {
         // be dragged out of its stack into its own pane, or onto another
         // pane, without juel-mdi needing its own draggable binding on it.
         root.querySelectorAll<HTMLElement>('.pane[data-slot-id]').forEach(pane => {
-            interact(pane).unset();
+            this._wired.add(pane);
             interact(pane).dropzone({
                 accept: '.pane-title, .tab',
                 // The pane under the pointer, not the one the dragged title bar
@@ -892,6 +896,15 @@ export class JuelMdi extends LitElement {
                 },
             });
         });
+    }
+
+    // interactjs keeps every element it was given until it's told to let go, and
+    // through it the whole page round that element.
+    private _wired = new Set<HTMLElement>();
+
+    private _unwireDocking() {
+        for (const element of this._wired) interact(element).unset();
+        this._wired.clear();
     }
 
     private _renderWindowButtons(slot: MdiSlot, visible: MdiPanel[], maximized: boolean, label: string) {
