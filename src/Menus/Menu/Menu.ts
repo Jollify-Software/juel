@@ -19,7 +19,8 @@ export interface MenuSelectDetail {
  * `role="menuitem"`. Activating one (click, Enter, Space) fires
  * `menu-select` and closes the menu. Opened from the keyboard, focus moves
  * to the first item; arrow keys, Home and End move between items, a letter
- * (or a word's first few) goes to the next item starting with it, and
+ * (or a word's first few) goes to the next item starting with it (not one
+ * typed in a text box the menu holds), and
  * Escape closes the menu and returns focus to the trigger.
  *
  * The content floats with `position: fixed`, so a scrolling or clipped
@@ -288,7 +289,7 @@ export class JuelMenu extends CollapsibleBase {
     else if (e.key === 'Home') next = 0;
     else if (e.key === 'End') next = items.length - 1;
     else if (e.key === 'Tab') { this.hide(); return; }
-    else if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.altKey && !e.metaKey) next = this.typedItem(items, current, e.key);
+    else if (e.key.length === 1 && e.key !== ' ' && !isTypedIn(e.composedPath()[0]) && !e.ctrlKey && !e.altKey && !e.metaKey) next = this.typedItem(items, current, e.key);
     if (next < 0) return;
     e.preventDefault();
     items[next].focus();
@@ -320,6 +321,11 @@ export class JuelMenu extends CollapsibleBase {
       </div>
     `;
   }
+}
+
+/** A place that takes letters itself (a box in the menu to filter it, or to name something): its letters stay in it. */
+function isTypedIn(target: EventTarget | undefined): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
 
 declare global {

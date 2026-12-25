@@ -46,3 +46,28 @@ test('a letter goes to the next item starting with it, the same letter again to 
     await page.keyboard.press('Control+c');
     expect(await focused()).toBe('table');
 });
+
+test('letters typed in a text box the menu holds stay in the box', async ({ page }) => {
+    await page.goto('examples/Menus/Menu/context-menu.html');
+    await page.waitForFunction(() => (window as any).exampleReady);
+    await page.evaluate(() => {
+        const host = document.createElement('div');
+        host.id = 'host';
+        document.body.append(host);
+        host.attachShadow({ mode: 'open' }).innerHTML = `
+            <juel-menu trigger="click">
+                <button slot="trigger">Insert</button>
+                <input aria-label="Find">
+                <juel-text label="Name"></juel-text>
+                <juel-menu-item value="table" label="Table"></juel-menu-item>
+                <juel-menu-item value="chart" label="Chart"></juel-menu-item>
+            </juel-menu>`;
+    });
+    await page.locator('#host button[slot="trigger"]').click();
+    // Its own box, and one inside another component.
+    for (const box of [page.locator('#host input').first(), page.locator('#host juel-text input')]) {
+        await box.click();
+        await page.keyboard.type('chat');
+        await expect(box).toHaveValue('chat');
+    }
+});
