@@ -819,10 +819,12 @@ export class JuelFileManager extends LitElement {
 
     private openUploadMenu() {
         const anchor = this.renderRoot.querySelector('[data-command="upload"]') ?? this;
+        // The pressed item goes with the menu: the keyboard waits on the list, where what's uploaded appears.
+        const ask = (input: HTMLInputElement) => () => { this.focusList(); input.click(); };
         this.openMenu(anchor, [
-            { id: 'upload-files', label: 'Files', icon: 'file', run: () => this.fileInput.click() },
-            { id: 'upload-folder', label: 'Folder', icon: 'new-folder', run: () => this.folderInput.click() },
-            { id: 'upload-zip', label: 'Zip, unpacked', icon: 'archive', run: () => this.zipInput.click() },
+            { id: 'upload-files', label: 'Files', icon: 'file', run: ask(this.fileInput) },
+            { id: 'upload-folder', label: 'Folder', icon: 'new-folder', run: ask(this.folderInput) },
+            { id: 'upload-zip', label: 'Zip, unpacked', icon: 'archive', run: ask(this.zipInput) },
         ], 'Upload');
     }
 
