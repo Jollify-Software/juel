@@ -577,6 +577,32 @@ test('plan editor: several shapes turn together about their middle; a circle has
     expect(await attr(page, 'model', 'transform')).toBeNull();
 });
 
+test('plan editor: a shape small enough for its handles to cover it moves by its middle, and still resizes by a corner', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const plan = document.getElementById('plan') as any;
+        plan.svg = plan.svg.replace('<rect id="stairs"', '<rect id="picture" data-fixture="picture" x="255" y="100" width="5" height="20"/><circle id="light" data-fixture="light" cx="160" cy="160" r="4"/><rect id="stairs"');
+    });
+    await page.waitForTimeout(100);
+    const scale = await page.evaluate(() => (document.getElementById('plan')!.shadowRoot!.querySelector('svg.view') as SVGSVGElement).getScreenCTM()!.a);
+    expect(20 * scale).toBeLessThan(24);
+    const box = async (id: string, names: string[]) => Promise.all(names.map(n => attr(page, id, n)));
+    // The picture, already selected, dragged by its middle: 40 down, the same size, and still selected.
+    await page.evaluate(() => (document.getElementById('plan') as any).select(['picture']));
+    await page.waitForTimeout(100);
+    await drag(page, await at(page, 257.5, 110), await at(page, 257.5, 150));
+    expect(await box('picture', ['x', 'y', 'width', 'height'])).toEqual(['255', '140', '5', '20']);
+    expect(await selection(page)).toEqual(['picture']);
+    // Its corner still resizes it.
+    await drag(page, await at(page, 260, 160), await at(page, 280, 200));
+    expect(Number(await attr(page, 'picture', 'height'))).toBeGreaterThan(40);
+    // A small circle moves by its middle and keeps its radius.
+    await page.evaluate(() => (document.getElementById('plan') as any).select(['light']));
+    await page.waitForTimeout(100);
+    await drag(page, await at(page, 160, 160), await at(page, 200, 160));
+    expect(await box('light', ['cx', 'cy', 'r'])).toEqual(['200', '160', '4']);
+});
+
 test('plan editor: the handles are the same size on screen after a zoom and a Fit', async ({ page }) => {
     await open(page);
     const size = () => page.evaluate(() => Math.round(document.getElementById('plan')!.shadowRoot!.querySelector('.handle')!.getBoundingClientRect().width));
