@@ -189,6 +189,21 @@ describe('planDocument: turning', () => {
         expect(turnOf(r, 'transform')).toBe(30);
     });
 
+    test('a corner dragged level with the opposite one keeps the side; past it, another corner is at the pointer', () => {
+        const r = one('<rect x="20" y="0" width="5" height="60"/>');
+        expect(reshapeRect(r, 2, { x: 20.0000001, y: 100 }, 10)).toBe(2);
+        expect(box(r)).toEqual([20, 0, 5, 100]);
+        // From the left corner, level with the right side: it still runs left from it.
+        expect(reshapeRect(r, 3, { x: 25, y: 80 }, 10)).toBe(3);
+        expect(box(r)).toEqual([20, 0, 5, 80]);
+        // A wide one stops at `least`, and a corner past the opposite one is another corner.
+        const wide = one('<rect x="0" y="0" width="40" height="20"/>');
+        expect(reshapeRect(wide, 2, { x: 0, y: 20 }, 10)).toBe(2);
+        expect(box(wide)).toEqual([0, 0, 10, 20]);
+        expect(reshapeRect(wide, 2, { x: -30, y: -10 }, 10)).toBe(0);
+        expect(box(wide)).toEqual([-30, -10, 30, 10]);
+    });
+
     test('a new width keeps the corner in its box where it is', () => {
         const r = one('<rect x="0" y="0" width="40" height="20" transform="rotate(30 20 10)"/>');
         const before = cornersOf(r)[0];

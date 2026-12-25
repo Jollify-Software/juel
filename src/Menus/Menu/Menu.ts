@@ -18,7 +18,9 @@ export interface MenuSelectDetail {
  * As a menu: items are `<juel-menu-item>`s or any slotted element with
  * `role="menuitem"`. Activating one (click, Enter, Space) fires
  * `menu-select` and closes the menu. Opened from the keyboard, focus moves
- * to the first item; arrow keys, Home and End move between items, and
+ * to the first item; arrow keys, Home and End move between items, a letter
+ * (or a word's first few) goes to the next item starting with it (not one
+ * typed in a text box the menu holds), and
  * Escape closes the menu and returns focus to the trigger.
  *
  * The content floats with `position: fixed`, so a scrolling or clipped
@@ -254,6 +256,24 @@ export class JuelMenu extends CollapsibleBase {
     }
   };
 
+  /** The letters typed so far, and when the last one was: a pause starts a new word. */
+  private typed = '';
+  private typedAt = 0;
+
+  /** The item the letters typed go to: the next one starting with them (the same letter again: the one after); -1 for none. */
+  private typedItem(items: HTMLElement[], current: number, key: string): number {
+    const now = Date.now(), letter = key.toLocaleLowerCase();
+    this.typed = now - this.typedAt > 700 || this.typed === letter ? letter : this.typed + letter;
+    this.typedAt = now;
+    // One letter looks past the item the keyboard is on; more of the word may still mean that one.
+    const from = this.typed.length === 1 ? current + 1 : Math.max(current, 0);
+    for (let n = 0; n < items.length; n++) {
+      const at = (from + n) % items.length, item = items[at] as HTMLElement & { label?: string };
+      if ((item.label || item.textContent || '').trim().toLocaleLowerCase().startsWith(this.typed)) return at;
+    }
+    return -1;
+  }
+
   private onContentKeydown = (e: KeyboardEvent) => {
     const items = this.items;
     if (!items.length) return;
@@ -269,6 +289,7 @@ export class JuelMenu extends CollapsibleBase {
     else if (e.key === 'Home') next = 0;
     else if (e.key === 'End') next = items.length - 1;
     else if (e.key === 'Tab') { this.hide(); return; }
+    else if (e.key.length === 1 && e.key !== ' ' && !isTypedIn(e.composedPath()[0]) && !e.ctrlKey && !e.altKey && !e.metaKey) next = this.typedItem(items, current, e.key);
     if (next < 0) return;
     e.preventDefault();
     items[next].focus();
@@ -300,6 +321,11 @@ export class JuelMenu extends CollapsibleBase {
       </div>
     `;
   }
+}
+
+/** A place that takes letters itself (a box in the menu to filter it, or to name something): its letters stay in it. */
+function isTypedIn(target: EventTarget | undefined): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
 
 declare global {
