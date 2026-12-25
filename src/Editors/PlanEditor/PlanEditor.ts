@@ -846,7 +846,9 @@ export class JuelPlanEditor extends LitElement {
         const q = { x: local.x, y: local.y };
         const n = (a: string) => Number(el.getAttribute(a) ?? 0) || 0;
         if (el.localName === 'rect') {
-            reshapeRect(el, index, q);
+            const now = reshapeRect(el, index, q, Math.max(this.grid, 1));
+            // Dragged past the opposite corner, the pointer has another corner: the drag goes on with that one.
+            if (this.gesture?.kind === 'handle') this.gesture.handle = now;
         } else if (el.localName === 'circle') {
             el.setAttribute('r', fmt(Math.max(0.5, Math.hypot(q.x - n('cx'), q.y - n('cy')))));
         } else if (el.localName === 'line') {
@@ -858,10 +860,14 @@ export class JuelPlanEditor extends LitElement {
         }
     }
 
-    /** The handle under a point (plan units), or -1. */
+    /** The handle under a point (plan units), the nearest where they're close together, or -1. */
     private handleAt(p: Point): number {
-        const tolerance = HandlePx * this.perPixel();
-        return this.allHandles().findIndex(h => !!h && Math.hypot(h.x - p.x, h.y - p.y) <= tolerance);
+        let best = -1, away = HandlePx * this.perPixel();
+        this.allHandles().forEach((h, i) => {
+            const distance = h ? Math.hypot(h.x - p.x, h.y - p.y) : Infinity;
+            if (distance < away || (best < 0 && distance === away)) { best = i; away = distance; }
+        });
+        return best;
     }
 
     /**

@@ -603,6 +603,26 @@ test('plan editor: a shape small enough for its handles to cover it moves by its
     expect(await box('light', ['cx', 'cy', 'r'])).toEqual(['200', '160', '4']);
 });
 
+test('plan editor: a corner dragged level with the opposite one, or past it, never leaves a shape with no size', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const plan = document.getElementById('plan') as any;
+        plan.svg = plan.svg.replace('<rect id="stairs"', '<rect id="picture" data-fixture="picture" x="220" y="100" width="5" height="60"/><rect id="stairs"');
+    });
+    await page.waitForTimeout(100);
+    await page.evaluate(() => (document.getElementById('plan') as any).select(['picture']));
+    await page.waitForTimeout(100);
+    const box = async (id: string) => Promise.all(['x', 'y', 'width', 'height'].map(n => attr(page, id, n)));
+    // The picture's bottom right corner dragged down: on the grid that's its left side's own line, and it keeps its 5.
+    await drag(page, await at(page, 226, 160), await at(page, 226, 200));
+    expect(await box('picture')).toEqual(['220', '100', '5', '100']);
+    // The stairs' bottom right corner past the top left one: the shape is on the other side of that corner, 40 by 20.
+    await page.evaluate(() => (document.getElementById('plan') as any).select(['stairs']));
+    await page.waitForTimeout(100);
+    await drag(page, await at(page, 140, 360), await at(page, 41, 281));
+    expect(await box('stairs')).toEqual(['40', '280', '40', '20']);
+});
+
 test('plan editor: the handles are the same size on screen after a zoom and a Fit', async ({ page }) => {
     await open(page);
     const size = () => page.evaluate(() => Math.round(document.getElementById('plan')!.shadowRoot!.querySelector('.handle')!.getBoundingClientRect().width));

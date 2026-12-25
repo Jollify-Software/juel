@@ -204,15 +204,25 @@ export function centreTurn(el: Element): void {
     placeRect(el, { x: at.x - width / 2, y: at.y - height / 2, width, height }, turned.degrees);
 }
 
-/** A turned (or upright) rect's corner `index` dragged to `p`: the opposite corner stays put, and so does its turn. */
-export function reshapeRect(el: Element, index: number, p: Point): void {
+/**
+ * A turned (or upright) rect's corner `index` dragged to `p`: the opposite corner stays put, and so does its turn. Dragged
+ * level with the opposite corner, a side stays as thick as it was, `least` at most, and never goes to nothing. Returns
+ * which corner is at `p` now: another one once it's dragged past the opposite corner, for the next step of the same drag.
+ */
+export function reshapeRect(el: Element, index: number, p: Point, least = 0): number {
     const turned = rectTurn(el);
-    if (!turned) return;
+    if (!turned) return index;
     const x = num(el, 'x'), y = num(el, 'y'), w = num(el, 'width'), h = num(el, 'height');
     const opposite = [{ x: x + w, y: y + h }, { x, y: y + h }, { x, y }, { x: x + w, y }][index];
-    const box = rectFrom(opposite, turnPoint(p, turned.about, -turned.degrees));
+    const to = turnPoint(p, turned.about, -turned.degrees);
+    // Which way each side runs from the opposite corner: as it did when `p` is level with it (as near as it's written).
+    const run = (by: number, was: number, side: 1 | -1) => least && Math.abs(by) < 0.001 ? side * Math.min(was || least, least) : by;
+    const across = run(to.x - opposite.x, w, index === 1 || index === 2 ? 1 : -1);
+    const down = run(to.y - opposite.y, h, index >= 2 ? 1 : -1);
+    const box = rectFrom(opposite, { x: opposite.x + across, y: opposite.y + down });
     setAttributesOf(el, { x: fmt(box.x), y: fmt(box.y), width: fmt(box.width), height: fmt(box.height) });
     centreTurn(el);
+    return down > 0 ? (across > 0 ? 2 : 3) : (across > 0 ? 1 : 0);
 }
 
 /**
