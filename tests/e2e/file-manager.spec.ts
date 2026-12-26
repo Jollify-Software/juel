@@ -195,6 +195,24 @@ test('new folder starts renamed; upload goes into the folder on show', async ({ 
     await expect(status(page)).toContainText('kept both');
 });
 
+test('uploading by keys leaves the keyboard on the list, chosen or not', async ({ page }) => {
+    const list = page.locator('juel-file-manager .list');
+    const ask = async () => {
+        const chooser = page.waitForEvent('filechooser');
+        await command(page, 'upload').focus();
+        await page.keyboard.press('Enter');
+        await expect(menuItem(page, 'upload-files')).toBeFocused();
+        await page.keyboard.press('Enter');
+        return chooser;
+    };
+    // The file window up, and closed without choosing: nothing more happens on the page.
+    await ask();
+    await expect(list).toBeFocused();
+    await (await ask()).setFiles([{ name: 'quay.txt', mimeType: 'text/plain', buffer: Buffer.from('quay') }]);
+    await expect(row(page, 'quay.txt')).toBeVisible();
+    await expect(list).toBeFocused();
+});
+
 test('clash="ask": a taken name asks first: Replace, Keep both or Cancel', async ({ page }) => {
     await page.evaluate(() => { (document.getElementById('files') as any).clash = 'ask'; });
     const text = async (path: string) => page.evaluate(async path => (await (document.getElementById('files') as any).storage.read(path)).text(), path);

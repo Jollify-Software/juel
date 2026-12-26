@@ -17,7 +17,8 @@
 //
 // Elements whose custom-element class declares a `title` property (juel-tab,
 // juel-modal, …) are skipped: there the title is data (a label), not a tip,
-// and taking the attribute off would change what they render.
+// and taking the attribute off would change what they render. So are iframes: a
+// frame's title is its name for screen readers (`data-tip` still gives it a tip).
 import { computePosition, flip, offset, shift } from '@floating-ui/dom';
 
 const TipId = "juel-tip";
@@ -249,8 +250,9 @@ export namespace TipsModule {
 
     // A title that is a component's own property is a label, not a tip. So is one on an SVG shape: a browser
     // shows no tooltip for it, and an editor saving its live SVG (juel-plan-editor) must not have it changed by a hover.
+    // Nor is a frame's: it's the frame's name for a screen reader, and one appearing under a still pointer showed it.
     function titleIsData(element: Element) {
-        if (element instanceof SVGElement) return true;
+        if (element instanceof SVGElement || element instanceof HTMLIFrameElement) return true;
         const type = customElements.get(element.localName) as any;
         return !!type?.elementProperties?.has?.("title");
     }

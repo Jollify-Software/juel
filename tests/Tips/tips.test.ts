@@ -66,4 +66,16 @@ describe('TipsModule inside a shadow root', () => {
         expect(TipsModule.target()).toBeNull();
         expect(b.getAttribute('title')).toBe('Second');
     });
+
+    it("leaves an iframe's title alone: it's the frame's name, not a tip, unless it has data-tip", () => {
+        document.body.innerHTML = '<iframe id="named" title="Website preview"></iframe><iframe id="tipped" title="A map" data-tip="Drag to move"></iframe>';
+        const named = document.getElementById('named')!, tipped = document.getElementById('tipped')!;
+        TipsModule.enable();
+        named.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
+        hover(named, document.body);
+        expect(TipsModule.target()).toBeNull();
+        expect(named.getAttribute('title')).toBe('Website preview');
+        hover(tipped, named);
+        expect(TipsModule.target()).toBe(tipped);
+    });
 });
