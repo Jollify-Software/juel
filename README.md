@@ -122,7 +122,8 @@ press on touch; Escape hides it. One tooltip element for the page, kept on scree
 light/dark tokens. `data-shortcut="Ctrl+Z"`, or a trailing `(Ctrl+Z)` in the text, shows key caps.
 While it shows, the native `title` is taken off (and put back after); its text goes to
 `aria-description` for screen readers. Elements whose component declares a `title` property
-(`juel-tab`, …) are skipped: there it's a label. A hover or focus that moves between two nodes of
+(`juel-tab`, …) are skipped: there it's a label. So are iframes, whose `title` is their name for
+screen readers (`data-tip` still works on one). A hover or focus that moves between two nodes of
 one shadow tree never reaches the document, so juel.tips also listens on each shadow root an event
 has passed through. `juel-tooltip` is unchanged. Example:
 `examples/_Modules/tips.html`.
