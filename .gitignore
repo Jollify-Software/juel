@@ -9,3 +9,12 @@ dist/*
 
 test-results
 playwright-report
+
+# Local work files, never published (they were only kept out by .git/info/exclude, in one clone)
+/OvernightTasks.md
+/DaytimeTasks.md
+/OvernightRuns/
+/[Tt]ools/overnight/
+/[Tt]ools/daytime/
+/.claude/skills/overnight/
+/.claude/skills/daytime/
