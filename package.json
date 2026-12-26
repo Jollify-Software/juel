@@ -99,7 +99,7 @@
     "@parcel/transformer-less": "^2.16.4",
     "@parcel/transformer-typescript-tsc": "^2.16.4",
     "@playwright/test": "^1.66.1",
-    "@svgdotjs/svg.js": "^3.2.11",
+    "@svgdotjs/svg.js": "^3.2.12",
     "@types/bingmaps": "7.0.25",
     "@types/google.maps": "^3.67.1",
     "@types/hammerjs": "^2.0.46",
@@ -112,7 +112,7 @@
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
     "less": "^4.2.0",
-    "lucide-static": "^1.94.0",
+    "lucide-static": "^1.95.0",
     "madge": "^8.0.0",
     "parcel": "^2.16.4",
     "postcss": "^8.5.35",
@@ -120,7 +120,7 @@
     "serve": "^14.2.8",
     "ts-jest": "^29.4.15",
     "typescript": "^5.6.3",
-    "typescript-eslint": "^8.76.0"
+    "typescript-eslint": "^8.77.0"
   },
   "overrides": {
     "brace-expansion@^1": "1.1.21",
