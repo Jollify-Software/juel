@@ -13,6 +13,7 @@ import { cellsPaste } from './CellsPaste';
 import { listCarryOn } from './ListCarryOn';
 import { codeCarryOn } from './CodeCarryOn';
 import { blockInsert } from './BlockInsert';
+import { spelling } from './Spelling';
 import { SuggestCallback, Suggestion, suggestionsExtension } from './Suggestions';
 import { MarkdownEditorEvents, MarkdownContentChanged, MarkdownCursor, MarkdownWarning } from './MarkdownEditorEvents';
 
@@ -43,6 +44,8 @@ const External = Annotation.define<boolean>();
  * underlined; syntax marks dimmed; long lines soft-wrap; a leading `---` front-matter block read as
  * such, not as a setext heading); `prose`, a proportional font for the text
  * (`--juel-font-prose`), with code and front matter kept monospace;
+ * `spelling`, the browser's own spelling in the words (not in code, addresses,
+ * front matter or settings), in the element's `lang` where the browser goes by one;
  * `front-matter-chip="Deck settings"`, a leading `---` front-matter block
  * folded into a chip with that name: clicking the name fires
  * `front-matter-open`, the chevron shows or hides the YAML.
@@ -75,6 +78,10 @@ export class JuelMarkdownEditor extends LitElement {
   @property({ type: Boolean, reflect: true })
   prose: boolean = false;
 
+  /** The browser's own spelling, in the words only (see above). Off by default. */
+  @property({ type: Boolean, reflect: true })
+  spelling: boolean = false;
+
   /** Folds the leading front matter into a chip with this name. Empty (the default): no chip. */
   @property({ type: String, attribute: 'front-matter-chip', reflect: true })
   frontMatterChip: string = '';
@@ -100,6 +107,7 @@ export class JuelMarkdownEditor extends LitElement {
   private suggestionsCompartment = new Compartment();
   private readonlyCompartment = new Compartment();
   private lookCompartment = new Compartment();
+  private spellingCompartment = new Compartment();
   private dividerCompartment = new Compartment();
   private chipCompartment = new Compartment();
   private lastCursor = -1;
@@ -141,6 +149,7 @@ export class JuelMarkdownEditor extends LitElement {
         extensions: [
           basicSetup,
           this.lookCompartment.of(this.lookExtensions()),
+          this.spellingCompartment.of(this.spelling ? spelling() : []),
           this.dividerCompartment.of([]),
           this.chipCompartment.of(this.chipExtensions()),
           this.suggestionsCompartment.of(this.suggestionExtensions()),
@@ -184,6 +193,9 @@ export class JuelMarkdownEditor extends LitElement {
     }
     if ((changed.has('writer') || changed.has('prose')) && this.editorView) {
       this.editorView.dispatch({ effects: this.lookCompartment.reconfigure(this.lookExtensions()) });
+    }
+    if (changed.has('spelling')) {
+      this.editorView.dispatch({ effects: this.spellingCompartment.reconfigure(this.spelling ? spelling() : []) });
     }
     if (changed.has('frontMatterChip') && changed.get('frontMatterChip') !== undefined) {
       this.editorView.dispatch({ effects: this.chipCompartment.reconfigure(this.chipExtensions()) });
