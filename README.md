@@ -255,6 +255,10 @@ then move by visual line, as in a word processor). `prose` sets the text in a pr
 `--juel-font`); code, front matter and the gutter stay monospace. Both are off by default, and
 the editor then looks as it always has. Example: `examples/Editors/MarkdownEditor/writer.html`.
 
+`spelling` turns on the browser's own spelling, which CodeMirror turns off. Only words are checked: code, addresses,
+front matter, `:::` lines, `{…}` settings, `$…$` formulas and `@` names are left out. Set `lang` on the element for the
+language (Firefox goes by it; Chrome and Edge use the languages chosen in their own settings). Off by default.
+
 `setDividers([{ offset, label }])` draws a rule above the line at each offset, with its label (a slide
 number, say) in a gutter beside it; they follow the text as it's edited until the next call, and
 `setDividers([])` clears them. The gutter only appears once it is first called (same example).
