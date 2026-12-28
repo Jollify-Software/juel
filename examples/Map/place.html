@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>A map with a pin</title>
+  <script src="../../dist/site/map.js" defer></script>
+  <style>body { font: 16px/1.5 sans-serif; max-width: 640px; margin: 24px auto; } img { max-width: 50px; } .far { margin-top: 3000px; }</style>
+</head>
+<body>
+  <!-- The page's own `img { max-width }` is there to show it doesn't reach the map's pictures. -->
+  <juel-map id="hall" at="51.4779,-0.0015" zoom="16" label="Village hall"><p><img style="max-width: none" alt="Map: the village hall" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='320'%3E%3Crect width='640' height='320' fill='%23cde'/%3E%3C/svg%3E"></p></juel-map>
+  <p>The village hall, High Street.</p>
+  <juel-map id="press" live="press" at="51.4779,-0.0015" zoom="16" label="Village hall"><p><img style="max-width: none" alt="Map: the village hall" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='320'%3E%3Crect width='640' height='320' fill='%23cde'/%3E%3C/svg%3E"></p></juel-map>
+  <juel-map id="bare" at="51.4779,-0.0015" zoom="16" movable></juel-map>
+  <juel-map id="far" class="far" at="10,20" zoom="5"></juel-map>
+</body>
+</html>

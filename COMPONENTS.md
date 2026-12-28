@@ -65,7 +65,7 @@ and the `examples/` pages that use each one: don't edit by hand.
 | `<juel-lightbox>` | `src/Gallery/Lightbox/Lightbox.ts` | [Gallery/Lightbox/lightbox.html](examples/Gallery/Lightbox/lightbox.html), [Lightbox/lightbox.html](examples/Lightbox/lightbox.html) |
 | `<juel-list>` | `src/Layout/List/List.ts` | [Layout/List/list-data.html](examples/Layout/List/list-data.html), [Layout/List/list.html](examples/Layout/List/list.html) |
 | `<juel-list-item>` | `src/Layout/List/List.ts` | [Layout/List/list.html](examples/Layout/List/list.html) |
-| `<juel-map>` | `src/Visualization/Map/Map.ts` | [Map/map.html](examples/Map/map.html) |
+| `<juel-map>` | `src/Visualization/Map/Map.ts` ([README](src/Visualization/Map/README.md)) | [Map/map.html](examples/Map/map.html), [Map/place.html](examples/Map/place.html) |
 | `<juel-map-circle>` | `src/Visualization/Map/MapCircle.ts` | [Map/map.html](examples/Map/map.html) |
 | `<juel-map-json>` | `src/Visualization/Map/MapJson.ts` | [Map/map.html](examples/Map/map.html) |
 | `<juel-map-marker>` | `src/Visualization/Map/MapMarker.ts` | [Map/map.html](examples/Map/map.html) |

@@ -1,10 +1,8 @@
 import { customElement, property } from "lit/decorators";
-import { JuelComponent } from "../../_Base/JuelComponent";
 import { ArrayConverter } from "../../_Converters/ArrayConverter";
-import { PropertyValueMap } from "lit";
-import { JuelMap } from "./Map";
 import L from "leaflet";
 import { JuelMapObject } from "./JuelMapObject";
+import { pinIcon } from "./Providers/LeafletProvider";
 
 @customElement("juel-map-marker")
 export class JuelMapMarker extends JuelMapObject {
@@ -14,8 +12,8 @@ export class JuelMapMarker extends JuelMapObject {
     marker: L.Marker;
 
     ready(map: L.Map): void {
-        let options: L.MarkerOptions = {};
-        this.marker = L.marker(this.points as any).addTo(map);
+        if (!map) return;
+        this.marker = L.marker(this.points as any, { icon: pinIcon() }).addTo(map);
         this.bindPopup(this.marker);
     }
 }
