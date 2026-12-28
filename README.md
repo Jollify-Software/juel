@@ -379,7 +379,8 @@ Its own history: `undo()` / `redo()` (Ctrl+Z, Ctrl+Y), `canUndo` / `canRedo`. AP
 (a storey group's name or height, the group made if need be), `planAttributes` and
 `setPlanAttributes({ … })` (the root `<svg>`'s, for what's true of the whole plan; one undo step), `deleteSelection()`,
 `itemAttributes(id)`, `fit()`, `zoom(factor)`. `selection-changed` `{ ids, attributes }`.
-Drawing (`tool`): `rect` and `circle` by dragging, `polygon` and `polyline` by clicking points
+Drawing (`tool`): `rect` and `circle` by dragging, `oval` from corner to corner (Shift: a round one; a polygon of eight
+points with curved sides, see `curvesBy`), `polygon` and `polyline` by clicking points
 (Enter, a double-click or the first point again to finish; Backspace takes a point back, Escape
 drops the shape), `point` by a click. New shapes get `newAttributes` (an app's `data-fixture`,
 `fill`…; `{id}` in a value is the shape's own id, e.g. `data-id: '{id}'`), go in the storey's group, are selected and fire `shape-created` `{ id, kind }`. Points

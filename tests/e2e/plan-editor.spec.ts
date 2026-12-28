@@ -271,6 +271,46 @@ test('drawing: a circle by dragging its radius; a point by a click', async ({ pa
     expect([s.tag, s.attrs.cx, s.attrs.cy, s.attrs.r]).toEqual(['circle', '420', '100', '5']);
 });
 
+test('drawing: an oval by dragging a corner to the opposite one, Shift for a round one', async ({ page }) => {
+    await open(page);
+    const drawn = () => page.evaluate(() => { const plan = document.getElementById('plan') as any, el = plan.shadowRoot.getElementById(plan.selection[0]), b = el.getBBox();
+        return { tag: el.localName, points: el.getAttribute('points').trim().split(/\s+/).length, bulges: el.getAttribute('data-bulge')?.split(' ').length ?? 0, box: [b.x, b.y, b.width, b.height].map(Math.round) }; });
+    await tool(page, 'oval');
+    // Kept as curved sides where the app says so.
+    await page.evaluate(() => { (document.getElementById('plan') as any).curvesBy = (_: unknown, kind: string) => kind === 'polygon' ? 'data-bulge' : undefined; });
+    const from = await at(page, 300, 420), to = await at(page, 420, 480);
+    await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, { steps: 4 });
+    // The oval shows as it's dragged out.
+    expect(await page.evaluate(() => { const e = document.getElementById('plan')!.shadowRoot!.querySelector('ellipse.draft')!; return ['cx', 'cy', 'rx', 'ry'].map(n => e.getAttribute(n)); })).toEqual(['360', '450', '60', '30']);
+    await page.mouse.up();
+    const box = (d: { box: number[] }, want: number[]) => d.box.every((v, i) => Math.abs(v - want[i]) <= 1);
+    let d = await drawn();
+    expect([d.tag, d.points, d.bulges]).toEqual(['polygon', 8, 8]);
+    // Its handles: eight corners and the middle of each side.
+    await tool(page, 'select');
+    expect(await page.evaluate(() => document.getElementById('plan')!.shadowRoot!.querySelectorAll('.curve-handle').length)).toBe(8);
+    // Round with Shift, by the longer way it's dragged.
+    await tool(page, 'oval');
+    await page.keyboard.down('Shift');
+    await drag(page, await at(page, 300, 420), await at(page, 360, 440));
+    await page.keyboard.up('Shift');
+    d = await drawn();
+    expect(d.points).toBe(8);
+    expect(await page.evaluate(() => { const plan = document.getElementById('plan') as any, p = plan.itemAttributes(plan.selection[0]).points.split(' ').map((q: string) => q.split(',').map(Number)), xs = p.map((q: number[]) => q[0]), ys = p.map((q: number[]) => q[1]); return [xs, ys].map(v => Math.round((Math.max(...v) - Math.min(...v)) / Math.cos(Math.PI / 8))); })).toEqual([60, 60]);
+    // Without curves to keep them in, it's many short sides, and it still fills its box.
+    await page.evaluate(() => { (document.getElementById('plan') as any).curvesBy = () => undefined; });
+    await drag(page, await at(page, 300, 420), await at(page, 420, 480));
+    d = await drawn();
+    expect(d.bulges).toBe(0);
+    expect(d.points).toBeGreaterThan(40);
+    expect(box(d, [300, 420, 120, 60])).toBe(true);
+    // One undo takes one oval.
+    const shapes = () => page.evaluate(() => (document.getElementById('plan') as any).svg.match(/<polygon/g)?.length ?? 0);
+    const n = await shapes();
+    await page.evaluate(() => (document.getElementById('plan') as any).undo());
+    expect(await shapes()).toBe(n - 1);
+});
+
 test('drawing: on the first floor, a new shape goes in that storey\'s group', async ({ page }) => {
     await open(page);
     await page.locator('#levels juel-button[data-value="1"]').click();

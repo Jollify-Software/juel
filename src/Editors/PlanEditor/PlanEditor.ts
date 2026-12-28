@@ -4,7 +4,7 @@ import { unsafeSVG } from 'lit/directives/unsafe-svg';
 import { HistoryController } from '../../_Base/HistoryController';
 import {
     attributesOf, bulgesOf, bulgeTo, centreTurn, containerFor, cornersOf, curvedPoints, dropBulge, ensureIds, formatPoints, isLevelGroup, levelOf,
-    mirrorItem, nearestEdge, nearestPoint, parsePlan, parsePoints, planBounds, planItems, rectFrom, rectTurn, renameCopies, reshapeRect, serializePlan,
+    mirrorItem, nearestEdge, nearestPoint, ovalOf, parsePlan, parsePoints, planBounds, planItems, rectFrom, rectTurn, renameCopies, reshapeRect, serializePlan,
     setAttributesOf, setBulges, sideMiddle, sidePoints, snapAngle, snapTo, splitBulge, SvgNs, translateItem, turnItem, turnOf, turnPoint, wholeTurn, type MirrorAxis, type Point, type TurnBy,
 } from './planDocument';
 
@@ -12,7 +12,7 @@ import {
 interface Box { x: number; y: number; width: number; height: number }
 
 /** What a click or drag does: pick and move, or draw a shape of that kind. */
-export type PlanTool = 'select' | 'rect' | 'polygon' | 'polyline' | 'circle' | 'point' | 'underlay' | 'measure';
+export type PlanTool = 'select' | 'rect' | 'polygon' | 'polyline' | 'circle' | 'oval' | 'point' | 'underlay' | 'measure';
 
 /** A picture under the plan to trace over (`underlay`): its address, where it lies in plan units, and how strongly it shows (0 to 1, 1 by default). */
 export interface PlanUnderlay { href: string; x: number; y: number; width: number; height: number; opacity?: number }
@@ -62,7 +62,8 @@ const TurnSettle = 3;
  *   (tracing paper). An item's storey is its own `data-level`, its group's, or 0.
  *   New shapes go in the storey's group (made when there's none).
  * - **Tools** (`tool`): `select`; `rect` and `circle` (drag a corner to the opposite
- *   one, or the centre out; a click makes one two grid steps across); `polygon`
+ *   one, or the centre out; a click makes one two grid steps across); `oval` (corner to corner, Shift for a round one: a
+ *   `<polygon>` of eight points with curved sides where `curvesBy` says to keep them, else of many short ones); `polygon`
  *   (click the corners; click the first again, double-click or Enter to close) and
  *   `polyline` (double-click or Enter to finish), Backspace taking the last point
  *   back and Escape dropping the shape; `point` (a small circle, for a model or a
@@ -635,6 +636,13 @@ export class JuelPlanEditor extends LitElement {
         return { x: snapTo(raw.x, step), y: snapTo(raw.y, step) };
     }
 
+    /** Where a drag from `start` ends when Shift keeps an oval round: as far across as down, by the longer of the two. */
+    private roundTo(start: Point, raw: Point, e: { altKey: boolean }): Point {
+        const p = this.snapPoint(raw, { altKey: e.altKey, shiftKey: false }), far = Math.max(Math.abs(p.x - start.x), Math.abs(p.y - start.y));
+        this.snapMark = null;
+        return { x: start.x + (raw.x < start.x ? -far : far), y: start.y + (raw.y < start.y ? -far : far) };
+    }
+
     /** The item an event landed on: the top-level item it belongs to, on the storey shown. */
     private itemAt(target: EventTarget | null): Element | undefined {
         const pickable = new Set(this.pickable());
@@ -1078,7 +1086,7 @@ export class JuelPlanEditor extends LitElement {
             return;
         }
         if (g.kind === 'draw') {
-            this.draft = { points: [g.start], cursor: this.snapPoint(raw, e, g.start) };
+            this.draft = { points: [g.start], cursor: this.tool === 'oval' && e.shiftKey ? this.roundTo(g.start, raw, e) : this.snapPoint(raw, e, g.start) };
             return;
         }
         if (g.kind === 'handle') {
@@ -1151,12 +1159,15 @@ export class JuelPlanEditor extends LitElement {
         this.draft = null;
         this.snapMark = null;
         const step = Math.max(this.grid, 1), size = step * 2;
-        if (this.tool === 'rect') {
+        if (this.tool === 'rect' || this.tool === 'oval') {
             const r = !end || (end.x === start.x && end.y === start.y) ? { x: start.x, y: start.y, width: size, height: size }
                 : end.y === start.y ? { x: Math.min(start.x, end.x), y: start.y, width: Math.abs(end.x - start.x), height: step }
                 : end.x === start.x ? { x: start.x, y: Math.min(start.y, end.y), width: step, height: Math.abs(end.y - start.y) }
                 : rectFrom(start, end);
-            this.create('rect', { x: fmt(r.x), y: fmt(r.y), width: fmt(r.width), height: fmt(r.height) });
+            if (this.tool === 'oval') {
+                const { points, bulges } = ovalOf(r), curves = this.curvesBy(this.newAttributes, 'polygon');
+                this.create('polygon', curves ? { points: formatPoints(points), [curves]: bulges.map(b => fmt(b)).join(' ') } : { points: formatPoints(curvedPoints(points, bulges, true)) });
+            } else this.create('rect', { x: fmt(r.x), y: fmt(r.y), width: fmt(r.width), height: fmt(r.height) });
         } else if (this.tool === 'circle') {
             const r = end ? Math.hypot(end.x - start.x, end.y - start.y) : 0;
             this.create('circle', { cx: fmt(start.x), cy: fmt(start.y), r: fmt(r || size / 2) });
@@ -1313,6 +1324,10 @@ export class JuelPlanEditor extends LitElement {
         if (this.tool === 'rect') {
             const r = rectFrom(d.points[0], cursor);
             return svgTemplate`<rect class="draft" x=${r.x} y=${r.y} width=${r.width} height=${r.height}/>${mark}`;
+        }
+        if (this.tool === 'oval') {
+            const r = rectFrom(d.points[0], cursor);
+            return svgTemplate`<ellipse class="draft" cx=${r.x + r.width / 2} cy=${r.y + r.height / 2} rx=${r.width / 2} ry=${r.height / 2}/>${mark}`;
         }
         if (this.tool === 'circle') {
             return svgTemplate`<circle class="draft" cx=${d.points[0].x} cy=${d.points[0].y} r=${Math.hypot(cursor.x - d.points[0].x, cursor.y - d.points[0].y)}/>${mark}`;

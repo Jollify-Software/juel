@@ -1,4 +1,4 @@
-import { bulgesOf, bulgeTo, centreTurn, curvedPoints, dropBulge, ensureIds, levelOf, mirrorItem, parsePlan, planBounds, planItems, planLevels, rectTurn, renameCopies, reshapeRect, serializePlan, setAttributesOf, setBulges, sideMiddle, sidePoints, snapTo, splitBulge, translateItem, translatePoints, turnItem, turnOf } from '../../src/Editors/PlanEditor/planDocument';
+import { bulgesOf, bulgeTo, centreTurn, curvedPoints, dropBulge, ensureIds, levelOf, mirrorItem, ovalOf, parsePlan, planBounds, planItems, planLevels, rectTurn, renameCopies, reshapeRect, serializePlan, setAttributesOf, setBulges, sideMiddle, sidePoints, snapTo, splitBulge, translateItem, translatePoints, turnItem, turnOf } from '../../src/Editors/PlanEditor/planDocument';
 
 const plan = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 440">
   <defs><pattern id="hatch"/></defs>
@@ -248,6 +248,22 @@ describe('mirroring and copying', () => {
         expect(copies.map(e => [e.id, e.getAttribute('data-id')])).toEqual([['p2', 'p2'], ['p3', 'hall-3'], ['p4', null]]);
         expect(says(copies[2], 'data-between', 'data-href')).toEqual(['hall-3 p2, yard', '#hall-3']);
         expect(says(root.children[3], 'data-between')).toEqual(['hall p1, yard']);
+    });
+});
+
+describe('an oval', () => {
+    test('fills its box, and is close to a true one all the way round', () => {
+        for (const box of [{ x: 0, y: 0, width: 100, height: 100 }, { x: -20, y: 30, width: 400, height: 200 }, { x: 0, y: 0, width: 50, height: 90 }]) {
+            const { points, bulges } = ovalOf(box), line = curvedPoints(points, bulges, true);
+            expect([points.length, bulges.length]).toEqual([8, 8]);
+            expect(bulges.every(b => b > 0 && b < 0.5)).toBe(true);
+            const xs = line.map(p => p.x), ys = line.map(p => p.y), near = Math.min(box.width, box.height) * 0.005;
+            for (const [got, want] of [[Math.min(...xs), box.x], [Math.max(...xs), box.x + box.width], [Math.min(...ys), box.y], [Math.max(...ys), box.y + box.height]]) expect(Math.abs(got - want)).toBeLessThan(near);
+            for (const p of line) expect(Math.hypot((p.x - box.x) / box.width * 2 - 1, (p.y - box.y) / box.height * 2 - 1)).toBeCloseTo(1, 1);
+            // No corner to see where two sides meet: under 4 degrees, beyond what a piece of the curve turns anyway.
+            const turn = (i: number) => { const [a, b, c] = [line[(i + line.length - 1) % line.length], line[i], line[(i + 1) % line.length]], d = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x); return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) * 180 / Math.PI; };
+            for (const i of line.keys()) expect(turn(i)).toBeLessThan(6 + 4);
+        }
     });
 });
 

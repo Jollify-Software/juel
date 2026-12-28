@@ -48,7 +48,7 @@
         const log = document.getElementById('log');
         Promise.all(['juel-plan-editor', 'juel-segmented'].map(t => customElements.whenDefined(t))).then(async () => {
             const tools = document.getElementById('tools');
-            tools.options = ['select', 'rect', 'polygon', 'polyline', 'circle', 'point'].map(v => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }));
+            tools.options = ['select', 'rect', 'polygon', 'polyline', 'circle', 'oval', 'point'].map(v => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }));
             tools.addEventListener('value-changed', e => { editor.tool = e.detail.value; });
             // New shapes: a room's look (the app sets data-fixture from its tool).
             editor.newAttributes = { 'data-fixture': 'room', fill: '#f5ecd6', stroke: '#555' };
