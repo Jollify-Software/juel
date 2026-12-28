@@ -193,25 +193,8 @@ export class JuelPdf extends LitElement {
         const lib = await loadPdfJs(libraryUrl(this.library));
         if (src !== this.src || this.deferred) { this.busy = false; return; }
         if (!lib) return this.fail('library');
-        const base = libraryBase;
-        const task = lib.getDocument({
-            url: new URL(src, document.baseURI).href,
-            isEvalSupported: false,
-            enableXfa: false,
-            ...(base ? {
-                standardFontDataUrl: `${base}standard_fonts/`,
-                cMapUrl: `${base}cmaps/`,
-                cMapPacked: true,
-                wasmUrl: `${base}wasm/`,
-                iccUrl: `${base}iccs/`,
-            } : {}),
-        });
+        const { task, why } = startLoading(lib, src);
         this.task = task;
-        let password = false;
-        task.onPassword = () => {
-            password = true;
-            void task.destroy();
-        };
         try {
             const doc = await task.promise;
             if (this.task !== task) { void release(doc); return; }
@@ -228,8 +211,7 @@ export class JuelPdf extends LitElement {
         } catch (e) {
             if (this.task !== task) return;
             this.task = null;
-            const name = (e as { name?: string })?.name ?? '';
-            this.fail(password || name === 'PasswordException' ? 'password' : name === 'MissingPDFException' || /404|not found/i.test(String((e as Error)?.message)) ? 'missing' : 'unreadable');
+            this.fail(why(e));
         }
     }
 
@@ -500,6 +482,85 @@ export class JuelPdf extends LitElement {
 }
 
 /** Lets a document go, whichever pdf.js it came from. */
+/** Starts loading the PDF at `src`. `why` says what was wrong, from what its promise threw. */
+function startLoading(lib: PdfJs, src: string): { task: PdfJsLoadingTask; why: (error: unknown) => PdfError } {
+    const base = libraryBase;
+    const task = lib.getDocument({
+        url: new URL(src, document.baseURI).href,
+        isEvalSupported: false,
+        enableXfa: false,
+        ...(base ? {
+            standardFontDataUrl: `${base}standard_fonts/`,
+            cMapUrl: `${base}cmaps/`,
+            cMapPacked: true,
+            wasmUrl: `${base}wasm/`,
+            iccUrl: `${base}iccs/`,
+        } : {}),
+    });
+    let password = false;
+    task.onPassword = () => {
+        password = true;
+        void task.destroy();
+    };
+    return { task, why: e => {
+        const name = (e as { name?: string })?.name ?? '';
+        return password || name === 'PasswordException' ? 'password'
+            : name === 'MissingPDFException' || /404|not found/i.test(String((e as Error)?.message)) ? 'missing' : 'unreadable';
+    } };
+}
+
+/** A PDF's pages, without a viewer (`juel.pdf.open`): an app that wants one as a picture. */
+export interface PdfPages {
+    /** How many it has. */
+    count: number;
+    /** A page's size, from 1, in points (72 to an inch), turned as it's shown. */
+    size(page: number): Promise<{ width: number; height: number }>;
+    /** A page drawn on white, its longer side `longest` pixels, as a PNG. */
+    picture(page: number, longest: number): Promise<Blob>;
+    /** Lets the document go. */
+    close(): Promise<void>;
+}
+
+/** Why {@link openPdf} couldn't open one. */
+export class PdfOpenError extends Error {
+    constructor(readonly reason: PdfError) {
+        super(`The PDF can't be opened: ${reason}`);
+        this.name = 'PdfOpenError';
+    }
+}
+
+/** Opens the PDF at `src` (a `blob:` URL works) for its pages. Throws a {@link PdfOpenError}. Close it when done. */
+export async function openPdf(src: string, library?: string): Promise<PdfPages> {
+    const lib = await loadPdfJs(libraryUrl(library));
+    if (!lib) throw new PdfOpenError('library');
+    const { task, why } = startLoading(lib, src);
+    const doc = await task.promise.catch(e => { throw new PdfOpenError(why(e)); });
+    return {
+        count: doc.numPages,
+        async size(n) {
+            const { width, height } = (await doc.getPage(n)).getViewport({ scale: 1 });
+            return { width, height };
+        },
+        async picture(n, longest) {
+            const page = await doc.getPage(n);
+            const natural = page.getViewport({ scale: 1 });
+            const scale = Math.min(longest / Math.max(natural.width, natural.height), Math.sqrt(MaxPixels / (natural.width * natural.height)));
+            const viewport = page.getViewport({ scale });
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(viewport.width));
+            canvas.height = Math.max(1, Math.round(viewport.height));
+            await page.render({ canvas, viewport }).promise;
+            page.cleanup();
+            const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/png'));
+            // Its memory goes now, not when the canvas is collected (Safari allows few big ones).
+            canvas.width = canvas.height = 0;
+            if (!blob) throw new PdfOpenError('unreadable');
+            return blob;
+        },
+        close: () => release(doc),
+    };
+}
+
 async function release(doc: PdfJsDocument) {
     try {
         await (doc.loadingTask ? doc.loadingTask.destroy() : doc.destroy?.());
@@ -511,6 +572,11 @@ async function release(doc: PdfJsDocument) {
 function clampZoom(zoom: number) {
     return Math.min(MaxZoom, Math.max(MinZoom, zoom));
 }
+
+// `juel.pdf`, for pages that use the CDN build (as `juel.files`).
+const g = globalThis as unknown as { juel?: Record<string, unknown> };
+g.juel ??= {};
+g.juel.pdf = { open: openPdf };
 
 declare global {
     interface HTMLElementTagNameMap {
