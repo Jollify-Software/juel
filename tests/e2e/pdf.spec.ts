@@ -145,3 +145,29 @@ test('pdf: pdf.js and its worker from blob: URLs (a sandboxed preview\'s parent 
     expect(near(await middle(page, 'blob'), Red)).toBe(true);
     expect(errors).toEqual([]);
 });
+
+test('pdf: juel.pdf.open gives the pages as pictures, their sizes, and why one won\'t open', async ({ page }) => {
+    await page.goto(Url);
+    const got = await page.evaluate(async () => {
+        const src = (document.getElementById('controls') as any).src, juel = (window as any).juel;
+        const pdf = await juel.pdf.open(src), out: any = { count: pdf.count, size: await pdf.size(1), middles: [] };
+        for (const n of [1, 2, 3]) {
+            const blob: Blob = await pdf.picture(n, 900), image = await createImageBitmap(blob);
+            const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }), ctx = canvas.getContext('2d')!;
+            ctx.drawImage(image, 0, 0);
+            out.longest = Math.max(image.width, image.height);
+            out.shape = image.width / image.height;
+            out.type = blob.type;
+            out.middles.push([...ctx.getImageData(Math.floor(image.width / 2), Math.floor(image.height / 4), 1, 1).data].slice(0, 3));
+        }
+        await pdf.close();
+        const why = (url: string) => juel.pdf.open(url).then(() => 'opened', (e: any) => `${e.name} ${e.reason}`);
+        out.not = await why(URL.createObjectURL(new Blob(['not a PDF'])));
+        out.missing = await why('no-such.pdf');
+        return out;
+    });
+    expect([got.count, got.type, got.longest]).toEqual([3, 'image/png', 900]);
+    expect(got.shape).toBeCloseTo(got.size.width / got.size.height, 2);
+    expect([Red, Blue, Green].every((want, i) => near(got.middles[i], want))).toBe(true);
+    expect([got.not, got.missing]).toEqual(['PdfOpenError unreadable', 'PdfOpenError missing']);
+});
