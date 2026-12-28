@@ -17,6 +17,8 @@ const Pages: Record<string, string> = {
     'flip.js': 'examples/Display/Flip/flip.html',
     // Loads dist/site/image-map.js itself (no juel.js), as learn.jollify.app does.
     'image-map.js': 'examples/Display/ImageMap/image-map.html',
+    // Loads dist/site/map.js itself, as a website does.
+    'map.js': 'examples/Map/place.html',
     'math.js': 'examples/Display/MathMusic/math-music.html',
     'media.js': 'examples/Display/Media/media.html',
     'music.js': 'examples/Display/MathMusic/math-music.html',

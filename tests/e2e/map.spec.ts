@@ -87,6 +87,39 @@ test('a page that can\'t say who it is shows the picture and asks for nothing', 
     expect(asked.slice(before).some(a => a.url.includes('/7/'))).toBe(false);
 });
 
+test('its keys move and zoom the map, and are the map\'s alone', async ({ page }) => {
+    await open(page);
+    const map = page.locator('#hall');
+    await expect(map).toHaveAttribute('showing', '');
+    await page.evaluate(() => { (window as any).heard = []; window.addEventListener('keydown', e => (window as any).heard.push(e.key)); });
+    const view = () => map.evaluate(el => { const v = (el as any).view; return { lng: v.centre.lng as number, zoom: v.zoom as number }; });
+    const before = await view();
+    await map.locator('.map').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await view()).lng).toBeGreaterThan(before.lng);
+    await page.keyboard.press('+');
+    await expect.poll(async () => (await view()).zoom).toBe(before.zoom + 1);
+    await page.keyboard.press('PageDown');
+    expect(await page.evaluate(() => (window as any).heard)).toEqual(['PageDown']);
+});
+
+test('it lies over its own picture, however small that is kept, and waits while it\'s hidden', async ({ page }) => {
+    const { asked } = await open(page);
+    await page.evaluate(() => {
+        const slide = document.createElement('section');
+        slide.style.cssText = 'position:fixed;inset:0;visibility:hidden;background:#fff;z-index:9';
+        slide.innerHTML = '<juel-map id="slide" at="1,2" zoom="7"><p><img alt="Map" style="max-width:100%;width:auto;height:150px" src="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'640\' height=\'320\'/%3E"></p></juel-map>';
+        document.body.append(slide);
+    });
+    await page.waitForTimeout(500);
+    expect(asked.some(a => a.url.includes('/7/'))).toBe(false);
+    await page.locator('#slide').evaluate(el => { el.parentElement!.style.visibility = 'visible'; });
+    await expect(page.locator('#slide')).toHaveAttribute('showing', '');
+    const box = await page.locator('#slide').evaluate(el => [el.shadowRoot!.querySelector('.map')!, el.querySelector('img')!].map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }));
+    expect(box[0]).toEqual(box[1]);
+    expect(box[1][2]).toBe(300);
+});
+
 test('a press puts a movable pin down, keeping the zoom, and the map is given as a picture', async ({ page }) => {
     await open(page);
     const map = page.locator('#bare');

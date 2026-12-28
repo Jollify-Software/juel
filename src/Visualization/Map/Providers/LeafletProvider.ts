@@ -28,6 +28,8 @@ export class LeafletProvider implements IMapProvider {
         this.map = L.map(request.into, { attributionControl: false, scrollWheelZoom: false, dragging: request.movable || !matchMedia("(pointer: coarse)").matches })
             .setView([request.centre.lat, request.centre.lng], request.zoom);
         this.map.on("focus", () => this.map.scrollWheelZoom.enable()).on("blur", () => this.map.scrollWheelZoom.disable());
+        // Leaflet hears its keys on the document, where a page's own would hear them too (`Map.ts` keeps them from it).
+        request.into.addEventListener("keydown", this.key);
         const credit = escape(tiles.credit);
         L.control.attribution({ prefix: false }).addTo(this.map);
         let shown = false, failed = 0;
@@ -40,6 +42,15 @@ export class LeafletProvider implements IMapProvider {
         if (request.pin) this.setPin(request.centre);
         if (request.movable) this.map.on("click", e => { this.setPin(place(e.latlng)); request.onPin(place(e.latlng)); });
     }
+
+    private key = (e: KeyboardEvent) => {
+        const by = { ArrowLeft: [-80, 0], ArrowRight: [80, 0], ArrowUp: [0, -80], ArrowDown: [0, 80] }[e.key];
+        const zoom = /^[+=]$/.test(e.key) ? 1 : /^[-_]$/.test(e.key) ? -1 : 0;
+        if (e.altKey || e.ctrlKey || e.metaKey || !by && !zoom) return;
+        e.preventDefault();
+        if (by) this.map.panBy([by[0], by[1]]);
+        else this.map.setZoom(this.map.getZoom() + zoom);
+    };
 
     view() { return { centre: place(this.map.getCenter()), zoom: this.map.getZoom() }; }
 
@@ -96,5 +107,5 @@ export class LeafletProvider implements IMapProvider {
         return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("The map couldn't be drawn as a picture")), "image/png"));
     }
 
-    remove() { this.map.remove(); this.pin = undefined; }
+    remove() { this.request.into.removeEventListener("keydown", this.key); this.map.remove(); this.pin = undefined; }
 }

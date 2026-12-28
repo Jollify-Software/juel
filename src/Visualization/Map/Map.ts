@@ -44,6 +44,7 @@ export class JuelMap extends JuelAsyncComponent {
     private drawer?: IMapProvider;
     private putDown?: string;
     private seen?: IntersectionObserver;
+    private unhidden?: MutationObserver;
     private sized?: ResizeObserver;
 
     connectedCallback(): void {
@@ -97,15 +98,38 @@ export class JuelMap extends JuelAsyncComponent {
     /** Live once it's on the screen: a map further down, or on another slide, asks for nothing. */
     private watch() {
         this.seen?.disconnect();
+        this.unhidden?.disconnect();
         if (this.drawer || !this.possible || (this.live === "press" && !this.pressed)) return;
-        this.seen = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) { this.seen?.disconnect(); this.start(); } });
+        this.seen = new IntersectionObserver(entries => {
+            if (!entries[entries.length - 1].isIntersecting) { this.unhidden?.disconnect(); return; }
+            if (this.shown()) { this.start(); return; }
+            // In the window, and hidden: a presentation's slides lie one on another, all but one invisible, which this observer
+            // doesn't see. What shows a slide is a class or a style on something round the map.
+            this.unhidden ??= new MutationObserver(() => { if (this.shown()) this.start(); });
+            for (let at: Element | null = this; at; at = at.parentElement ?? (at.getRootNode() as ShadowRoot).host ?? null)
+                this.unhidden.observe(at, { attributes: true, attributeFilter: ["class", "style", "hidden"] });
+        });
         this.seen.observe(this);
+    }
+
+    private shown() { return getComputedStyle(this).visibility === "visible"; }
+
+    /** The live map lies over the picture itself, which a page may keep narrower or lower than the line it's on. */
+    private cover() {
+        const picture = this.querySelector("img"), box = picture?.getBoundingClientRect(), own = this.getBoundingClientRect();
+        if (!this.into || !box?.width || !box.height || !own.width || !own.height) return;
+        // In the element's own pixels: a presentation is drawn at another scale.
+        const x = this.offsetWidth / own.width, y = this.offsetHeight / own.height;
+        Object.assign(this.into.style, { inset: "auto", left: `${(box.left - own.left) * x}px`, top: `${(box.top - own.top) * y}px`, width: `${box.width * x}px`, height: `${box.height * y}px` });
     }
 
     private start() {
         if (this.drawer || !this.into || !this.isConnected) return;
+        this.seen?.disconnect();
+        this.unhidden?.disconnect();
         const pin = readPlace(this.at), centre = readPlace(this.center) ?? pin ?? { lat: 51.505, lng: -0.09 };
         this.into.hidden = false;
+        this.cover();
         const drawer = this.drawer = (MapProviders[this.provider] ?? MapProviders.leaflet)();
         drawer.init({
             into: this.into, centre, zoom: this.zoom, tiles: readTiles(this.tiles, this.credit), pin: !!pin, label: this.label, movable: this.movable,
@@ -114,18 +138,19 @@ export class JuelMap extends JuelAsyncComponent {
             onFailed: () => { this.failed = true; this.stop(); },
         });
         if (pin && placeText(pin) !== placeText(centre)) drawer.setPin(pin);
-        this.sized = new ResizeObserver(() => drawer.resized());
-        this.sized.observe(this.into);
+        this.sized = new ResizeObserver(() => { this.cover(); drawer.resized(); });
+        for (const part of [this, this.into, this.querySelector("img")]) if (part) this.sized.observe(part);
         this.resolveReady(1);
     }
 
     private stop() {
         this.seen?.disconnect();
+        this.unhidden?.disconnect();
         this.sized?.disconnect();
         this.drawer?.remove();
         this.drawer = undefined;
         this.toggleAttribute("showing", false);
-        if (this.into) { this.into.replaceChildren(); this.into.hidden = true; }
+        if (this.into) { this.into.replaceChildren(); this.into.hidden = true; this.into.removeAttribute("style"); }
     }
 
     // A press or a key that works the map isn't also the page's (a presentation's next slide).
