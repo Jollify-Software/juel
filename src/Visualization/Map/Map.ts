@@ -2,6 +2,7 @@ import { CSSResultGroup, html, nothing, unsafeCSS } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import { JuelAsyncComponent } from "../../_Base/JuelAsyncComponent";
 import Styles from "bundle-text:./Map.less";
+import { whenShown } from "../../_Utils/whenShown";
 import { canBeLive, MapPlace, placeText, readPlace, readTiles } from "./mapPlace";
 import type { IMapProvider } from "./Providers/IMapProvider";
 import { LeafletProvider } from "./Providers/LeafletProvider";
@@ -43,8 +44,7 @@ export class JuelMap extends JuelAsyncComponent {
     @query(".map") private into?: HTMLElement;
     private drawer?: IMapProvider;
     private putDown?: string;
-    private seen?: IntersectionObserver;
-    private unhidden?: MutationObserver;
+    private stopWaiting?: () => void;
     private sized?: ResizeObserver;
 
     connectedCallback(): void {
@@ -97,24 +97,10 @@ export class JuelMap extends JuelAsyncComponent {
 
     /** Live once it's on the screen: a map further down, or on another slide, asks for nothing. */
     private watch() {
-        this.seen?.disconnect();
-        this.unhidden?.disconnect();
+        this.stopWaiting?.();
         if (this.drawer || !this.possible || (this.live === "press" && !this.pressed)) return;
-        this.seen = new IntersectionObserver(entries => {
-            if (!entries[entries.length - 1].isIntersecting) { this.unhidden?.disconnect(); return; }
-            if (this.shown()) { this.start(); return; }
-            // In the window, and hidden: a presentation's slides lie one on another, all but one invisible, which this observer
-            // doesn't see. What shows a slide is a class or a style on something round the map.
-            this.unhidden ??= new MutationObserver(() => { if (this.shown()) this.start(); });
-            const watched = { attributes: true, attributeFilter: ["class", "style", "hidden"] };
-            const around = (one: Element): Element | null => one.parentElement ?? (one.getRootNode() as ShadowRoot).host ?? null;
-            this.unhidden.observe(this, watched);
-            for (let at = around(this); at; at = around(at)) this.unhidden.observe(at, watched);
-        });
-        this.seen.observe(this);
+        this.stopWaiting = whenShown(this, () => this.start());
     }
-
-    private shown() { return getComputedStyle(this).visibility === "visible"; }
 
     /** The live map lies over the picture itself, which a page may keep narrower or lower than the line it's on. */
     private cover() {
@@ -127,8 +113,7 @@ export class JuelMap extends JuelAsyncComponent {
 
     private start() {
         if (this.drawer || !this.into || !this.isConnected) return;
-        this.seen?.disconnect();
-        this.unhidden?.disconnect();
+        this.stopWaiting?.();
         const pin = readPlace(this.at), centre = readPlace(this.center) ?? pin ?? { lat: 51.505, lng: -0.09 };
         this.into.hidden = false;
         this.cover();
@@ -146,8 +131,7 @@ export class JuelMap extends JuelAsyncComponent {
     }
 
     private stop() {
-        this.seen?.disconnect();
-        this.unhidden?.disconnect();
+        this.stopWaiting?.();
         this.sized?.disconnect();
         this.drawer?.remove();
         this.drawer = undefined;
