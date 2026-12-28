@@ -177,3 +177,24 @@ test('a page\'s own --chart-on-fill wins on the page\'s fills, but not on a node
     expect((await paint(page, 'org', 'top')).text, 'the page\'s choice, though the rule alone would say black').toEqual([122, 0, 0]);
     expect((await paint(page, 'org', 'left')).text, 'the page chose its token for its own fills').toEqual(White);
 });
+
+test('min-scale: in a narrow box it scrolls sideways once its words would be too small, and on paper it fits', async ({ page }) => {
+    await open(page);
+    const size = () => page.locator('#process').evaluate(el => {
+        const svg = el.shadowRoot!.querySelector('svg')!, own = (el as any).currentLayout.width;
+        return { scale: Math.round(100 * svg.getBoundingClientRect().width / own) / 100, scrolls: el.scrollWidth > el.clientWidth + 1, down: el.scrollHeight > el.clientHeight + 1 };
+    });
+    await page.locator('#process').evaluate(el => { (el as HTMLElement).style.width = '300px'; });
+    expect((await size()).scale, 'without it, it shrinks to fit').toBeLessThan(0.7);
+    expect((await size()).scrolls).toBe(false);
+    await page.locator('#process').evaluate(el => el.setAttribute('min-scale', '0.75'));
+    await expect.poll(size).toEqual({ scale: 0.75, scrolls: true, down: false });
+    await page.emulateMedia({ media: 'print' });
+    expect((await size()).scale).toBeLessThan(0.7);
+    await page.emulateMedia({ media: 'screen' });
+    await page.locator('#process').evaluate(el => { (el as HTMLElement).style.width = '1200px'; });
+    expect((await size()).scrolls).toBe(false);
+    expect((await size()).scale, 'it fills its box').toBeGreaterThan(1.3);
+    await page.locator('#process').evaluate(el => el.setAttribute('max-scale', '1.25'));
+    await expect.poll(async () => (await size()).scale).toBe(1.25);
+});

@@ -86,7 +86,10 @@ white). A page's `--chart-on-fill` wins on the page's fills, but not on a node's
 `--muted` (also the arrows and connectors, as `--diagram-edge`, which a page can set) / `--line` (card outlines) / `--card` / `--bg` the rest, so one asset draws in any deck's look,
 light or dark. A node's own `colour` wins. A model with errors draws the problems as text
 (`.problem`). `diagram-drawn` fires with `{ layout, warnings }`; `currentLayout` is the
-last layout (the editor reads it to find what was clicked). The helpers are also on
+last layout (the editor reads it to find what was clicked). `min-scale` (`min-scale="0.75"`) is the smallest the
+drawing goes, as a part of its own size: in a narrower box, a phone's say, it scrolls sideways rather than shrink its
+words further; on paper it always fits. `max-scale` is the largest, centred in a wider box. Without them the drawing always fills its
+box. `--diagram-outline` draws an edge round every box, for a page whose fills may be its own background's colour. The helpers are also on
 `window.juel.diagram` (`parseDiagram`, `diagramText`, `starterDiagram`, `layoutDiagram`)
 for pages on the CDN build. A node's `icon` is a bundled Lucide glyph name (the set is
 `src/_Modules/Icons/Lucide.ts`), drawn inline before the text in the text's colour; any other
