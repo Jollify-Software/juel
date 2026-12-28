@@ -75,3 +75,10 @@ test('every file at once (two define juel-button) and juel-site.js: no element i
     expect(defined, 'not defined').toEqual([]);
     for (const f of await drawn(page, ['juel-quiz', 'juel-button'])) expect(f, f.tag).toEqual({ tag: f.tag, defined: true, drawn: true });
 });
+
+test('shape.js brings the icons: a shape with an icon\'s name is that icon, in its own fill, and not a plain circle', async ({ page }) => {
+    await page.setContent('<body><juel-shape type="users" style="--fill:#2a6f97;width:120px;height:120px"></juel-shape></body>');
+    await page.addScriptTag({ path: path.join(dist, manifest.folder, 'shape.js') });
+    const fill = () => page.evaluate(() => { const icon = document.querySelector('juel-shape')?.shadowRoot?.querySelector('[part="shape"] svg path'); return icon ? getComputedStyle(icon).fill : 'no icon'; });
+    await expect.poll(fill).toBe('rgb(42, 111, 151)');
+});
