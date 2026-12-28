@@ -29,6 +29,9 @@
    "juel-hotspot",
    "juel-image-map"
   ],
+  "map.js": [
+   "juel-map"
+  ],
   "math.js": [
    "juel-math"
   ],
