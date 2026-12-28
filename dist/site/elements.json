@@ -56,6 +56,9 @@
    "juel-button",
    "juel-tab",
    "juel-tabs"
+  ],
+  "widget.js": [
+   "juel-widget"
   ]
  }
 }

@@ -19,6 +19,8 @@ const Pages: Record<string, string> = {
     'image-map.js': 'examples/Display/ImageMap/image-map.html',
     // Loads dist/site/map.js itself, as a website does.
     'map.js': 'examples/Map/place.html',
+    // Loads dist/site/widget.js itself, as a website does.
+    'widget.js': 'examples/Display/Widget/widget.html',
     'math.js': 'examples/Display/MathMusic/math-music.html',
     'media.js': 'examples/Display/Media/media.html',
     'music.js': 'examples/Display/MathMusic/math-music.html',

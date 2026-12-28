@@ -10,6 +10,7 @@ import './Parallax/Parallax';
 import './Card/Card';
 import './Frame/Frame';
 import './Particles/Particles';
+import './Widget/Widget';
 import './Pdf/Pdf';
 import './Paged/Paged';
 import './Math/Math';
