@@ -311,6 +311,19 @@ export function bulgeTo(a: Point, b: Point, p: Point): number {
     return Math.max(-1, Math.min(1, 2 * off / chord2));
 }
 
+/**
+ * An oval that fills `box`, as eight points with curved sides (a circle when the box is square): within about 1% of its
+ * shorter half of a true one at twice as long as it's wide. A side's middle is at each end and each flat, not a point:
+ * the sides then meet almost without a corner. Its points go round from just past the right-hand end, down the page first.
+ */
+export function ovalOf(box: { x: number; y: number; width: number; height: number }): { points: Point[]; bulges: number[] } {
+    const at = (step: number) => ({
+        x: box.x + box.width / 2 * (1 + Math.cos(step * Math.PI / 8)), y: box.y + box.height / 2 * (1 + Math.sin(step * Math.PI / 8)),
+    });
+    const points = Array.from({ length: 8 }, (_, i) => at(i * 2 + 1));
+    return { points, bulges: points.map((p, i) => bulgeTo(p, points[(i + 1) % 8], at(i * 2 + 2))) };
+}
+
 /** The curves after a point is put on side `index`, `share` (0 to 1) of the way along it: the two halves keep the line it had. */
 export function splitBulge(bulges: number[], index: number, share: number): number[] {
     const angle = Math.atan(bulges[index] ?? 0);
