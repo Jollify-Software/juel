@@ -15,6 +15,9 @@
   "contents.js": [
    "juel-contents"
   ],
+  "diagram.js": [
+   "juel-diagram"
+  ],
   "dialog.js": [
    "juel-dialog",
    "juel-dialog-manager"

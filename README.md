@@ -26,7 +26,7 @@ element on its pages is in that list, and with no Juel at all on a page that use
 ### `dist/site/`: one file per element a website can hold
 
 `npm run build:elements` builds each `site-elements/<name>.ts` into `dist/site/<name>.js` on its own: maths, music,
-shapes, quizzes, particles, accordion, tabs, dialogs, media, flip, contents, code highlighting and charts (from about
+shapes, quizzes, particles, accordion, tabs, dialogs, media, flip, contents, code highlighting, charts and diagrams (from about
 22 kB for flip to 440 kB for music; code highlighting is about 1 MB because highlight.js brings every language).
 `dist/site/elements.json` says which elements each file defines. Jollify gives a page only the files for the elements
 on it, and a package carries only the files its pages use, instead of all of `juel.js` (QUESTIONS §103 Q4). A page

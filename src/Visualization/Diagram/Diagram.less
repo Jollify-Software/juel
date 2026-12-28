@@ -33,6 +33,15 @@ svg {
 
 .title { fill: var(--diagram-ink); font-weight: 600; }
 
+// `min-scale`: no smaller than that part of its own size, so its words can be read on a phone; it scrolls sideways.
+:host([max-scale]) svg { max-width: var(--diagram-max-width, none); }
+:host([min-scale]) { overflow-x: auto; }
+:host([min-scale]) svg { min-width: var(--diagram-min-width, 0); overflow: hidden; }
+@media print {
+    :host([min-scale]) { overflow: visible; }
+    :host([min-scale]) svg { min-width: 0; }
+}
+
 // A node's fill: its own colour (set inline), else its kind's, else the third colour for depth 2 and below.
 .node { --node-fill: var(--own-colour, var(--kind-fill, var(--diagram-3))); }
 .node .fill { fill: var(--node-fill); }
@@ -53,7 +62,8 @@ svg {
     .node { --node-text: var(--diagram-on-fill, @{on-fill}); }
     .node.own { --node-text: @{on-fill}; }
 }
-.node rect, .node polygon { stroke: none; }
+// A page whose fills may be its own background's colour (a website's) sets --diagram-outline, so every box still shows.
+.node rect, .node polygon { stroke: var(--diagram-outline, none); }
 .node text { fill: var(--node-text); }
 .node .detail { fill: var(--node-text); opacity: .85; }
 .node svg.icon { color: var(--node-text); overflow: visible; }
@@ -71,7 +81,7 @@ svg {
 .timeline .node:not(.own) svg.icon { color: var(--diagram-ink); }
 .timeline .node .date { fill: var(--diagram-ink); font-weight: 600; }
 .timeline .axis { stroke: var(--diagram-edge); stroke-width: 3; stroke-linecap: round; }
-.timeline .marker { fill: var(--diagram-1); stroke: var(--diagram-card); stroke-width: 3; }
+.timeline .marker { fill: var(--diagram-1); stroke: var(--diagram-outline, var(--diagram-card)); stroke-width: 3; }
 .timeline .stem { stroke: var(--diagram-edge); stroke-width: 2; }
 
 .edge path { fill: none; stroke: var(--diagram-edge); stroke-width: 2; stroke-linejoin: round; }

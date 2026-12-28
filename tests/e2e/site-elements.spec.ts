@@ -12,6 +12,7 @@ const Pages: Record<string, string> = {
     'chart.js': 'examples/Visualization/Chart/bar.html',
     'code.js': 'examples/Utilities/CodeHighlight/highlight.html',
     'contents.js': 'examples/Document/Contents/contents.html',
+    'diagram.js': 'examples/Visualization/Diagram/diagram.html',
     'dialog.js': 'examples/Dialog/DialogManager/dialog-manager.html',
     'flip.js': 'examples/Display/Flip/flip.html',
     // Loads dist/site/image-map.js itself (no juel.js), as learn.jollify.app does.
@@ -61,7 +62,7 @@ for (const [file, url] of Object.entries(Pages)) {
         if (file === 'chart.js') expect(await page.evaluate(() => document.querySelector('juel-chart')!.shadowRoot!.querySelectorAll('rect').length), 'the bars').toBeGreaterThanOrEqual(8);
         // The page's own scripts may call juel.js's global API, which a site file doesn't have: only an error from
         // the elements themselves counts (a second definition, or anything thrown while defining or drawing).
-        expect(errors.filter(e => !/\bjuel is not defined|Cannot read properties of undefined \(reading '(?:toast|audio|icon|demo)'\)/.test(e))).toEqual([]);
+        expect(errors.filter(e => !/\bjuel is not defined|Cannot read properties of undefined \(reading '(?:toast|audio|icon|demo|diagram)'\)/.test(e))).toEqual([]);
     });
 }
 
