@@ -77,7 +77,9 @@ export class LeafletProvider implements IMapProvider {
         draw.fillRect(0, 0, width, height);
         const pictures = Array.from(this.request.into.querySelectorAll<HTMLImageElement>("img.leaflet-tile"));
         await Promise.all(pictures.map(i => i.decode().catch(() => undefined)));
-        for (const picture of pictures.filter(i => i.complete && i.naturalWidth)) {
+        // A map with holes in it isn't one to keep.
+        if (!pictures.length || pictures.some(i => !i.complete || !i.naturalWidth)) throw new Error("Some of the map didn't arrive");
+        for (const picture of pictures) {
             const r = picture.getBoundingClientRect();
             draw.drawImage(picture, Math.round((r.left - box.left) / scale), Math.round((r.top - box.top) / scale), Math.round(r.width / scale), Math.round(r.height / scale));
         }

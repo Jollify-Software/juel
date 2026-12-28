@@ -12,6 +12,8 @@
 .map { position: absolute; inset: 0; isolation: isolate; background: #e8e8e8; font: 12px/1.5 sans-serif; border-radius: inherit; overflow: hidden; }
 .map[hidden] { display: none; }
 :host([showing]) .picture { visibility: hidden; }
+/* A finger's size where a finger presses. */
+@media (pointer: coarse) { .leaflet-touch .leaflet-bar a { width: 40px; height: 40px; line-height: 40px; } }
 .juel-map-pin { background: none; border: 0; }
 .show { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); font: 600 14px/1.2 system-ui, sans-serif; padding: 10px 16px; min-height: 44px; border: 0; border-radius: 22px;
     background: #fff; color: #1f2937; box-shadow: 0 1px 6px rgba(0, 0, 0, .4); cursor: pointer; }
