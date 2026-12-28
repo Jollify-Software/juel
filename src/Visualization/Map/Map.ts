@@ -106,8 +106,10 @@ export class JuelMap extends JuelAsyncComponent {
             // In the window, and hidden: a presentation's slides lie one on another, all but one invisible, which this observer
             // doesn't see. What shows a slide is a class or a style on something round the map.
             this.unhidden ??= new MutationObserver(() => { if (this.shown()) this.start(); });
-            for (let at: Element | null = this; at; at = at.parentElement ?? (at.getRootNode() as ShadowRoot).host ?? null)
-                this.unhidden.observe(at, { attributes: true, attributeFilter: ["class", "style", "hidden"] });
+            const watched = { attributes: true, attributeFilter: ["class", "style", "hidden"] };
+            const around = (one: Element): Element | null => one.parentElement ?? (one.getRootNode() as ShadowRoot).host ?? null;
+            this.unhidden.observe(this, watched);
+            for (let at = around(this); at; at = around(at)) this.unhidden.observe(at, watched);
         });
         this.seen.observe(this);
     }
