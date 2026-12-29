@@ -60,3 +60,10 @@ describe('chosenBySearch (Enter in the search box)', () => {
         expect(chosenBySearch(fonts, '  ')).toBeUndefined();
     });
 });
+
+describe('chosenBySearch, with a longer name that holds the search first', () => {
+    const fonts = [{ text: 'Cormorant Garamond' }, { text: 'EB Garamond' }, { text: 'On this computer', children: [{ text: 'Garamonde' }, { text: 'Garamond (this computer only)' }] }];
+    test('the one that starts with it as a whole word', () => expect(chosenBySearch(fonts, 'garamond')?.text).toBe('Garamond (this computer only)'));
+    test('its exact name before that', () => expect(chosenBySearch([...fonts, { text: 'Garamond' }], 'Garamond')?.text).toBe('Garamond'));
+    test('else the first that holds it', () => expect(chosenBySearch(fonts, 'gara')?.text).toBe('Cormorant Garamond'));
+});

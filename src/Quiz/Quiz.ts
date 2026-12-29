@@ -307,7 +307,19 @@ export class JuelQuiz extends LitElement {
     connectedCallback(): void {
         if (!this.hasUpdated) this.authoredType = this.hasAttribute('type');
         super.connectedCallback();
+        this.pictures.observe(this, { subtree: true, attributeFilter: ['src', 'srcset'] });
     }
+
+    disconnectedCallback(): void {
+        super.disconnectedCallback();
+        this.pictures.disconnect();
+    }
+
+    /**
+     * A picture given its address after the quiz was drawn (Jetty holds back the pictures of slides to come): what's on show
+     * is a copy, so it's copied again. Without this the picture stayed away until an answer was tapped.
+     */
+    private pictures = new MutationObserver(() => this.parts++);
 
     private islandCache?: { text: string; source: (QuizSource & { root: HTMLElement }) | null };
     /** The island last warned about for disagreeing with the page's `type`. */
@@ -488,7 +500,7 @@ export class JuelQuiz extends LitElement {
         const places = this.type === 'match'
             ? html`<div class="pairs" part="pairs">
                 ${groups.map((g, k) => html`<div class="pair" part="pair">
-                    <div class="left" id="left-${k}">${this.copy(g)}</div>
+                    <div class="left" id="left-${k}" data-drop=${k}>${this.copy(g)}</div>
                     <div class="slot" part="slot" data-drop=${k} role="group" aria-labelledby="left-${k}">${at(k)}</div>
                 </div>`)}
             </div>`

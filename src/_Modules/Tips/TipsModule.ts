@@ -34,8 +34,8 @@ const TrailingShortcut = /\s*\(((?:Ctrl|Control|Alt|Shift|Cmd|Command|Meta|Optio
 const Css = `
 #${TipId} {
     position: fixed;
-    top: 0;
-    left: 0;
+    inset: 0 auto auto 0;
+    margin: 0;
     z-index: 2147483000;
     max-width: min(320px, calc(100vw - 16px));
     padding: 4px 8px;
@@ -193,6 +193,8 @@ export namespace TipsModule {
             el.append(caps);
         }
         el.hidden = false;
+        // A window (`showModal`) is in the browser's top layer, over any z-index: so is the tip, or it opens behind the window.
+        if (el.showPopover && !el.matches(":popover-open")) el.showPopover();
         computePosition(element, el, {
             strategy: "fixed",
             placement: "bottom",
@@ -210,7 +212,9 @@ export namespace TipsModule {
         clearTimers();
         if (current) restore(current);
         current = null;
-        if (tip) tip.hidden = true;
+        if (!tip) return;
+        if (tip.isConnected && tip.hidePopover && tip.matches(":popover-open")) tip.hidePopover();
+        tip.hidden = true;
     }
 
     /** The element whose tooltip shows, if any (for tests). */
@@ -235,6 +239,7 @@ export namespace TipsModule {
             tip = document.createElement("div");
             tip.id = TipId;
             tip.setAttribute("role", "tooltip");
+            tip.setAttribute("popover", "manual");
             tip.hidden = true;
             document.body.append(tip);
         }

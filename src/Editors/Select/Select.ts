@@ -268,8 +268,10 @@ export class JuelSelect extends LitElement {
     this.searchTerm = (e.target as HTMLInputElement).value || '';
     this.typing = true;
     this.open = true;
-    // The first match is highlighted, so Enter chooses it.
-    this.active = this.choices().length ? 0 : -1;
+    // The one named as typed is highlighted, else the first match, so Enter chooses it.
+    const choices = this.choices();
+    const named = chosenBySearch(this.data, this.searchTerm, this.textField, this.childrenField);
+    this.active = choices.length ? Math.max(0, choices.findIndex(c => c.item === named)) : -1;
   }
 
   /**

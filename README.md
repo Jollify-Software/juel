@@ -434,7 +434,8 @@ its header content (`data-header-for`) says it all. `data-title` still names it 
 its collapsed strip and on its buttons for a screen reader.
 
 A panel with `data-hidden` is out of the layout altogether (no pane, no tab, on a phone too)
-while it stays in the page, so the app can still query it; removing the attribute puts it back.
+while it stays in the page, so the app can still query it; removing the attribute puts it back,
+in the place it had and at the size it had. `getLayout()` lists it there while it's hidden.
 Example: the "A hidden panel" section of `chrome.html`.
 
 ## Menus
