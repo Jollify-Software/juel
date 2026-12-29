@@ -78,3 +78,20 @@ test('juel.tips.disable() gives the page its native titles back', async ({ page 
     expect(await page.locator('#juel-tip').isVisible()).toBe(false);
     expect(await page.locator('#plain').getAttribute('title')).toBe("A plain button's title");
 });
+
+test('a tip in a window is over the window, not behind it', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const d = document.createElement('dialog');
+        d.innerHTML = '<button id="in-window" title="Change the date">Date</button><p style="height: 120px">Words.</p>';
+        document.body.append(d);
+        d.showModal();
+    });
+    await page.hover('#in-window');
+    await expect(tip(page)).toContainText('Change the date');
+    // In the browser's top layer, as the window is, and opened after it. (What's on top at a point can't be asked: a window makes the rest inert.)
+    expect(await tip(page).evaluate(t => t.matches(':popover-open'))).toBe(true);
+    await page.mouse.move(5, 5);
+    await expect(tip(page)).toBeHidden();
+    expect(await tip(page).evaluate(t => t.matches(':popover-open'))).toBe(false);
+});

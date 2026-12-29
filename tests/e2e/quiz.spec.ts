@@ -766,3 +766,36 @@ test('viewerView: the order shown, no key until revealed; a viewer quiz built fr
         .map(g => [...g.querySelectorAll('.chip')].map(c => c.textContent!.trim()).sort()), id);
     expect(await groupsOf('viewer')).toEqual(await groupsOf('sort'));
 });
+
+// A presentation holds back the pictures of the slides to come, and gives them their address later. What's on show is a copy.
+test('a picture in the question given its address late is shown without an answer being tapped', async ({ page }) => {
+    const src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="red"/></svg>');
+    await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<juel-quiz id="late"><p>What is this? <img alt="A shape"></p><ul><li data-answer>Red</li><li>Blue</li></ul></juel-quiz>'));
+    const shown = quiz(page, 'late').locator('img[alt="A shape"]');
+    const addresses = () => quiz(page, 'late').evaluate(e => [...e.shadowRoot!.querySelectorAll('img')].map(i => i.getAttribute('src')));
+    await expect(quiz(page, 'late').locator('.item')).toHaveCount(2);
+    await expect(shown.first()).toBeAttached();
+    expect(await addresses()).toEqual([null]);
+    await page.evaluate(src => document.querySelector('#late > p > img')!.setAttribute('src', src), src);
+    await expect.poll(addresses).toEqual([src]);
+});
+
+test('match: a tap on the word fills its slot, as a tap on the slot does', async ({ page }) => {
+    const q = quiz(page, 'match'), left = q.locator('.left', { hasText: '1815' });
+    await q.evaluate(e => e.scrollIntoView());
+    const first = (await q.locator('.pool .chip .text').first().textContent())!.trim();
+    await q.locator('.pool .chip').first().click();
+    await left.click();
+    await expect(left.locator('+ .slot').locator('.chip .text')).toHaveText([first]);
+});
+
+test("a card's marks suit the card, not a dark page's pale colours", async ({ page }) => {
+    const colours = await quiz(page, 'match').evaluate(e => {
+        e.style.setProperty('--quiz-right', '#bbf7d0');
+        e.style.setProperty('--quiz-wrong', '#fecaca');
+        const probe = document.createElement('i');
+        e.shadowRoot!.querySelector('.chip')!.append(probe);
+        return ['--quiz-right', '--quiz-wrong'].map(v => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; });
+    });
+    expect(colours).toEqual(['rgb(21, 128, 61)', 'rgb(185, 28, 28)']);
+});

@@ -24,7 +24,12 @@ export const QuizStyles = css`
     /* A picture in the question stands on a line of its own, no taller than leaves room for the answers. */
     .question img { display: block; max-width: 100%; max-height: var(--quiz-picture-height, 10em); width: auto; height: auto; margin: 0 0 var(--quiz-gap); }
     /* Check and OK are the buttons everyone presses: at least 44 px tall, a comfortable touch target. */
-    juel-button.check, juel-button.ok { --button-min-height: 44px; }
+    juel-button.check, juel-button.ok {
+        --button-min-height: 44px;
+        /* Darker under the pointer, not paler: juel-button's own gives white words on pale blue (1.6:1), and a tap leaves it so. */
+        --hover-background-color: var(--juel-primary-hover, color-mix(in srgb, #007bff 80%, #000));
+        --hover-border-color: var(--hover-background-color);
+    }
     /* Check and Reset take the quiz's text size: juel-button's words are otherwise 1rem whatever the quiz's size. */
     .actions juel-button { --font-size: 1em; }
     .items { display: flex; flex-direction: column; gap: var(--quiz-gap); margin: 0 0 var(--quiz-gap); padding: 0; border: 0; }
@@ -68,6 +73,8 @@ export const QuizStyles = css`
         display: inline-flex; align-items: center; gap: 0.4em;
         padding: 0.3em 0.7em; border: 2px solid var(--quiz-border); border-radius: var(--quiz-radius);
         background: Canvas; color: CanvasText; cursor: grab; user-select: none; touch-action: none;
+        /* Its marks are read on its own background, not the page's: a dark theme's pale green can't be seen on a white card. */
+        --quiz-right: light-dark(#15803d, #4ade80); --quiz-wrong: light-dark(#b91c1c, #f87171);
     }
     .chip.dragging { cursor: grabbing; position: relative; z-index: 1; pointer-events: none; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25); }
     .chip.picked { outline: 3px solid var(--quiz-accent); outline-offset: 2px; }
@@ -82,18 +89,19 @@ export const QuizStyles = css`
     .announce { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
     /* Match: each left entry with a slot beside it for one partner. */
-    .pairs { display: grid; grid-template-columns: minmax(6em, max-content) 1fr; gap: var(--quiz-gap); margin: 0 0 var(--quiz-gap); align-items: center; }
+    .pairs { display: grid; grid-template-columns: minmax(6em, max-content) 1fr; gap: var(--quiz-gap) 0; margin: 0 0 var(--quiz-gap); align-items: center; }
     /* The pool stands beside the pairs where there's room for both, so Check isn't pushed off the foot of a slide;
        above them, as sort's is, where there isn't (a phone). */
     .board.match { display: flex; flex-wrap: wrap; gap: var(--quiz-gap); margin: 0 0 var(--quiz-gap); }
     .board.match .pool { flex: 1 1 10em; min-width: 10em; box-sizing: border-box; margin: 0; align-content: flex-start; }
     .board.match .pairs { flex: 1 1 13em; margin: 0; }
     .pair { display: contents; }
-    .left { font-weight: 600; }
+    /* The words take a tap or a drop too, right up to their slot: people press the word, not the empty box. */
+    .left { font-weight: 600; align-self: stretch; display: grid; align-content: center; padding-inline-end: var(--quiz-gap); }
     .left > p { margin: 0; }
     .slot {
         display: flex; align-items: center; min-height: 2.6em; padding: 0 var(--quiz-gap);
         border: 2px dashed var(--quiz-border); border-radius: var(--quiz-radius);
     }
-    .slot.over { outline: 3px solid var(--quiz-accent); outline-offset: 2px; }
+    .left.over + .slot, .slot.over { outline: 3px solid var(--quiz-accent); outline-offset: 2px; }
 `;
