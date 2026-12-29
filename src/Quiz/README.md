@@ -20,6 +20,8 @@ The plan is `jollify/QUIZ-PLAN.md`. Q1 built the choice kind; Q2 adds sort and m
 - **The question** is the first child that isn't a list or a `<blockquote>`. A picture in it (`<img>`) stands on a line of its own,
   at most `--quiz-picture-height` tall (default `10em`).
 - **The items** are the `<li>`s of the first `<ul>`/`<ol>` child, in source order.
+  An item may be a picture (`<li><img alt="Cat"></li>`), or one with words after it: a list with any stands as cards side by side, each
+  picture at most `--quiz-answer-picture-height` tall (default `6em`). With no words, the picture's `alt` is what the answer is called.
 - **The explanation** (optional) is a `<blockquote>` child, shown in the answer dialog.
 - **The answer key** is `data-answer`: comma-separated 0-based indices into the source order.
   One index gives radios; several give checkboxes (right only when exactly those are chosen).
@@ -105,6 +107,7 @@ print) is as for markup. Bad data (not JSON, a missing question, no right item, 
 | `type` | `choice` (the default), `sort` or `match`. |
 | `seed` | Seeds the shuffle. Default: a hash of the question text, so every screen showing the same quiz shows the same order. |
 | `no-shuffle` | Keep source order. A list of two or fewer items is never shuffled. |
+| `retry` | Choice: a wrong answer says "Have another go." (`again-label`) and nothing else, so there's still something to guess; the key and the explanation come with the right one. In data: `"retry": true`. |
 | `show-answers` | Mark the right items, show the explanation and hide the buttons (a printed answer key). |
 | `check-label`, `reset-label`, `right-label`, `wrong-label`, `answer-label`, `show-label`, `try-again-label`, `ok-label` | Text, for other languages. `answer-label` is the dialog's title and starts the line naming the right answer. |
 

@@ -42,6 +42,17 @@ export const QuizStyles = css`
     .item input { font-size: inherit; accent-color: var(--quiz-accent); width: 1.1em; height: 1.1em; margin: 0; flex: none; }
     .item:focus-within { outline: 2px solid var(--quiz-accent); outline-offset: 2px; }
     .item .text > p { margin: 0; }
+    .item .text img, .chip .text img { display: block; max-width: 100%; width: auto; height: auto; margin: 0 auto; }
+    .item .text img { max-height: var(--quiz-answer-picture-height, 6em); }
+    .chip .text img { max-height: var(--quiz-chip-picture-height, 3em); }
+    /* Answers that are pictures stand side by side, each a card to press, its words under it. */
+    .items:has(.text img) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(7em, 40%), 1fr)); }
+    .items:has(.text img) .item { position: relative; flex-direction: column; justify-content: center; text-align: center; padding: 0.7em; }
+    .items:has(.text img) .item input { position: absolute; inset: 0.5em auto auto 0.5em; }
+    .items:has(.text img) .item .mark { position: absolute; inset: 0.2em 0.5em auto auto; margin: 0; }
+    .items:has(.text img) .item:has(input:checked) { border-color: var(--quiz-accent); box-shadow: 0 0 0 2px var(--quiz-accent); }
+    .items:has(.text img) .item.right { border-color: var(--quiz-right); box-shadow: 0 0 0 2px var(--quiz-right); }
+    .items:has(.text img) .item.wrong { border-color: var(--quiz-wrong); box-shadow: 0 0 0 2px var(--quiz-wrong); }
     .item .mark { margin-inline-start: auto; font-weight: 700; }
     .item.right { border-color: var(--quiz-right); }
     .item.right .mark { color: var(--quiz-right); }

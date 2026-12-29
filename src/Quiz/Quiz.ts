@@ -48,6 +48,8 @@ export class JuelQuiz extends LitElement {
     @property({ type: Boolean, attribute: 'no-shuffle' }) noShuffle = false;
     /** Mark the right items (e.g. a printed answer key). Hides the buttons. */
     @property({ type: Boolean, reflect: true, attribute: 'show-answers' }) showAnswers = false;
+    /** Choice: a wrong answer says only that it's wrong, so there's something left to guess. The answer shows once it's right. */
+    @property({ type: Boolean, reflect: true }) retry = false;
     /** Text of the buttons and the dialog. */
     @property({ attribute: 'check-label' }) checkLabel = 'Check';
     @property({ attribute: 'reset-label' }) resetLabel = 'Reset';
@@ -56,6 +58,8 @@ export class JuelQuiz extends LitElement {
     @property({ attribute: 'answer-label' }) answerLabel = 'The answer';
     @property({ attribute: 'show-label' }) showLabel = 'Show the answer';
     @property({ attribute: 'try-again-label' }) tryAgainLabel = 'Try again';
+    /** Said with a wrong answer when there's another go (`retry`). */
+    @property({ attribute: 'again-label' }) againLabel = 'Have another go.';
     @property({ attribute: 'ok-label' }) okLabel = 'OK';
 
     @state() private current: QuizState = initialState();
@@ -368,6 +372,7 @@ export class JuelQuiz extends LitElement {
     protected willUpdate(_changed: PropertyValues): void {
         // A quiz from data says its own type, unless the element does.
         const island = this.island();
+        if (island?.retry) this.retry = true;
         if (island && !this.authoredType) this.type = island.type;
         else if (island && island.type !== this.type && this.typeWarned !== island) {
             this.typeWarned = island; // once per island, not on every update
@@ -395,7 +400,7 @@ export class JuelQuiz extends LitElement {
         const answer = new Set(this.answer);
         const marked = this.showAnswers || this.current.revealed;
         const { selected, checked } = this.current;
-        const right = this.correct;
+        const right = this.correct, again = this.retry && !right && !this.current.revealed;
         const kind = this.multiple ? 'checkbox' : 'radio';
         return html`
             <slot hidden @slotchange=${() => this.parts++}></slot>
@@ -420,13 +425,13 @@ export class JuelQuiz extends LitElement {
                     @click=${() => this.check()}></juel-button>
                 <juel-button class="reset" type="plain" label=${this.resetLabel} @click=${() => this.reset()}></juel-button>
             </div>
-            <juel-modal label=${this.answerLabel} @keydown=${this.onDialogKey} @modal-closed=${this.onDialogClosed}>
-                <p class="verdict ${right ? 'right' : 'wrong'}">${right ? this.rightLabel : this.wrongLabel}</p>
-                ${right ? nothing : html`<p class="key">${this.answerLabel}: ${[...answer].sort((a, b) => a - b).map(i => items[i]?.textContent?.trim()).join(', ')}</p>`}
-                <div class="explanation" part="explanation">${this.copy(this.explanation())}</div>
+            <juel-modal label=${again ? this.wrongLabel : this.answerLabel} @keydown=${this.onDialogKey} @modal-closed=${this.onDialogClosed}>
+                <p class="verdict ${right ? 'right' : 'wrong'}">${right ? this.rightLabel : again ? this.againLabel : this.wrongLabel}</p>
+                ${again || right ? nothing : html`<p class="key">${this.answerLabel}: ${[...answer].sort((a, b) => a - b).map(i => wordsOf(items[i])).join(', ')}</p>`}
+                ${again ? nothing : html`<div class="explanation" part="explanation">${this.copy(this.explanation())}</div>`}
                 <!-- No autofocus: juel-modal focuses OK anyway (the only control), and the
                      attribute is a console error in a cross-origin frame (the app's preview). -->
-                <juel-button slot="buttons" class="ok" label=${this.okLabel} @click=${() => this.modal.close('ok')}></juel-button>
+                <juel-button slot="buttons" class="ok" label=${again ? this.tryAgainLabel : this.okLabel} @click=${() => this.modal.close('ok')}></juel-button>
             </juel-modal>`;
     }
 
@@ -470,7 +475,7 @@ export class JuelQuiz extends LitElement {
         }
         if (to === now) return;
         this.move(index, to);
-        const name = (el?: Element) => el?.textContent?.trim() ?? '';
+        const name = (el?: Element) => el ? wordsOf(el) : '';
         this.announcement = `${name(this.items[index])}: ${to === null ? 'not placed' : name(this.groups[to])}`;
         this.updateComplete.then(() =>
             this.renderRoot.querySelector<HTMLElement>(`.chip[data-index="${index}"]`)?.focus());
@@ -532,6 +537,11 @@ export class JuelQuiz extends LitElement {
                 <juel-button class="reset" type="plain" label=${this.tryAgainLabel} @click=${() => this.reset()}></juel-button>
             </div>`;
     }
+}
+
+/** What an item says: its words, or what its picture shows. */
+function wordsOf(el?: Element): string {
+    return el?.textContent?.trim() || Array.from(el?.querySelectorAll('img[alt]') ?? []).map(i => i.getAttribute('alt')!.trim()).filter(Boolean).join(', ');
 }
 
 /** Group colours when a group has no `data-colour`. */
