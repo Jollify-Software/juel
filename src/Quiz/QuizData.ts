@@ -14,6 +14,8 @@ export interface QuizData {
     /** Match: `[left, right]` pairs. */
     pairs?: [string, string][];
     explanation?: string;
+    /** Choice: a wrong answer doesn't show the right one, so it can be tried again. */
+    retry?: boolean;
 }
 
 /** What juel-quiz reads from a quiz as data: the same markup and key the light-DOM form gives. */
@@ -23,6 +25,8 @@ export interface QuizSource {
     html: string;
     /** The `data-answer` key. */
     answer: number[];
+    /** Let them try again (choice). */
+    retry?: boolean;
 }
 
 const isText = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
@@ -82,6 +86,7 @@ export function quizSource(data: QuizData): QuizSource {
     const items = data.items ?? [];
     return {
         type,
+        ...(data.retry === true ? { retry: true } : {}),
         answer: items.flatMap((item, i) => item.right === true ? [i] : []),
         html: `${question}${list(items.map(i => i.text))}${explanation}`,
     };
