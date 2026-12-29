@@ -81,3 +81,41 @@ test('frame: ask-first hears what the page on show had already said before it sw
     expect(seen.before.swapped).toBe(true);
     expect(seen.before.heard).not.toContain('shown click');
 });
+
+test('frame: ask-first keeps the page swapped out a moment, and a late word from it can bring it back', async ({ page }) => {
+    await page.goto('examples/Display/Frame/frame.html');
+    const seen = await page.evaluate(async () => {
+        const wait = async (ok: () => boolean, ms = 3000) => { for (let i = 0; i < ms / 25 && !ok(); i++) await new Promise(r => setTimeout(r, 25)); return ok(); };
+        const run = async (comeBack: boolean) => {
+            const frame = document.createElement('juel-frame') as HTMLElement & { srcdoc: string; send(data: unknown): void };
+            frame.setAttribute('buffered', '');
+            frame.setAttribute('ready-type', 'ready');
+            frame.setAttribute('ask-first', '');
+            document.body.append(frame);
+            const heard: string[] = [];
+            let loads = 0;
+            frame.addEventListener('frame-load', () => loads++);
+            frame.addEventListener('frame-message', e => {
+                const { data, pending, late, back } = (e as CustomEvent).detail;
+                heard.push(`${late ? 'late ' : pending ? 'behind ' : ''}${data.type}`);
+                if (late && comeBack) back();
+            });
+            const content = (name: string) => `<script>addEventListener('message', e => { if (e.data.type === 'juel-frame-ask') { parent.postMessage({ type: 'juel-frame-answer', id: e.data.id }, '*'); ${name === 'one' ? "setTimeout(() => parent.postMessage({ type: 'typed' }, '*'), 100);" : ''} } if (e.data === 'who') parent.postMessage({ type: '${name}' }, '*'); }); parent.postMessage({ type: 'ready' }, '*');<\/script>`;
+            frame.srcdoc = content('one');
+            await wait(() => heard.includes('ready'));
+            await new Promise(r => setTimeout(r, 150));
+            frame.srcdoc = content('two');
+            await wait(() => heard.some(h => h.endsWith('typed')));
+            // Longer than it's kept: the one that went is empty by now, and the one on show answers.
+            await new Promise(r => setTimeout(r, 700));
+            frame.send('who');
+            await new Promise(r => setTimeout(r, 200));
+            const empty = [...frame.shadowRoot!.querySelectorAll('iframe')].map(f => `${f.classList.contains('back') ? 'back' : 'shown'} ${f.getAttribute('src') ?? 'page'}`).sort();
+            frame.remove();
+            return { heard, empty };
+        };
+        return { left: await run(false), back: await run(true) };
+    });
+    expect(seen.left).toEqual({ heard: ['ready', 'behind ready', 'late typed', 'two'], empty: ['back about:blank', 'shown page'] });
+    expect(seen.back).toEqual({ heard: ['ready', 'behind ready', 'late typed', 'one'], empty: ['back about:blank', 'shown page'] });
+});

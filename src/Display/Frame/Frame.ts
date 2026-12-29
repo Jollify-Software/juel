@@ -23,7 +23,10 @@ import { parseAspect } from './parseAspect';
  *   its parent with `{ type: 'juel-frame-answer', id }`. Messages keep their
  *   order, so a click or a key it was already telling the app about is heard
  *   first, and the app can still cancel. A page that doesn't answer in 150 ms
- *   is swapped out anyway.
+ *   is swapped out anyway. A click can still land in the page as it goes, so
+ *   it's kept for half a second: what it says then comes with `late: true`
+ *   (and `pending`), and `back()` puts it on show again, as it was, in place
+ *   of the new one (words have begun to be typed in it, say).
  * - `toViewportRect(rect)` maps a rect in the page to the window's px.
  * - `send(data)` posts to the shown frame. Messages from either frame arrive
  *   as `frame-message` `{ data, pending, reply(data) }`; `pending` is true for
@@ -69,6 +72,8 @@ export class JuelFrame extends LitElement {
     /** The page behind's ready message, kept while the page on show is asked (`ask-first`). */
     private asking: { id: number; ready: MessageEvent; timer: number } | null = null;
     private asked = 0;
+    /** The page last swapped out, kept a moment (`ask-first`), and the timer that clears it. */
+    private retired: { frame: HTMLIFrameElement; timer: number } | null = null;
     private resizeObserver?: ResizeObserver;
     private onWindowMessage = (e: MessageEvent) => this.handleMessage(e);
 
@@ -92,6 +97,7 @@ export class JuelFrame extends LitElement {
         super.disconnectedCallback();
         window.removeEventListener('message', this.onWindowMessage);
         this.stopAsking();
+        this.clearRetired();
         this.resizeObserver?.disconnect();
     }
 
@@ -151,6 +157,9 @@ export class JuelFrame extends LitElement {
         if (!this.frameA) return;
         const target = this.buffered && this.hasContent(this.frame) ? this.backFrame : this.frame;
         this.stopAsking();
+        // The retired page is the one loaded into.
+        if (this.retired) clearTimeout(this.retired.timer);
+        this.retired = null;
         if (target === this.backFrame) this.backPending = true;
         if (this.srcdoc != null) {
             target.removeAttribute('src');
@@ -178,6 +187,38 @@ export class JuelFrame extends LitElement {
     /** Shows the back frame and retires the old one. */
     private swap() {
         const old = this.frame;
+        this.showOther();
+        if (this.askFirst) this.retired = { frame: old, timer: window.setTimeout(() => this.clearRetired(), 500) };
+        else this.empty(old);
+        this.emit(FrameEvents.load, { frame: this.frame });
+    }
+
+    /** The page just swapped out is on show again, and the one that took its place goes. */
+    private goBack() {
+        if (!this.retired) return;
+        clearTimeout(this.retired.timer);
+        this.retired = null;
+        const other = this.frame;
+        this.showOther();
+        this.empty(other);
+        this.emit(FrameEvents.load, { frame: this.frame });
+    }
+
+    private clearRetired() {
+        if (!this.retired) return;
+        clearTimeout(this.retired.timer);
+        this.empty(this.retired.frame);
+        this.retired = null;
+    }
+
+    /** Stops a page (media, timers) without a load event of its own. */
+    private empty(frame: HTMLIFrameElement) {
+        frame.removeAttribute('srcdoc');
+        frame.setAttribute('src', 'about:blank');
+    }
+
+    private showOther() {
+        const old = this.frame;
         this.backPending = false;
         this.front = this.front === 'a' ? 'b' : 'a';
         const shown = this.frame;
@@ -187,10 +228,6 @@ export class JuelFrame extends LitElement {
         old.classList.add('back');
         old.setAttribute('aria-hidden', 'true');
         old.setAttribute('tabindex', '-1');
-        // Stop the retired page (media, timers) without a load event of its own.
-        old.removeAttribute('srcdoc');
-        old.setAttribute('src', 'about:blank');
-        this.emit(FrameEvents.load, { frame: shown });
     }
 
     private stopAsking() {
@@ -208,7 +245,8 @@ export class JuelFrame extends LitElement {
     private handleMessage(e: MessageEvent, asked = false) {
         const fromFront = e.source === this.frame?.contentWindow;
         const fromBack = !fromFront && this.backPending && e.source === this.backFrame?.contentWindow;
-        if (!fromFront && !fromBack) return;
+        const late = !fromFront && !!this.retired && e.source === this.retired.frame.contentWindow;
+        if (!fromFront && !fromBack && !late) return;
         if (e.data?.type === 'juel-frame-answer') {
             if (fromFront && e.data.id === this.asking?.id) this.answered();
             return;
@@ -223,8 +261,9 @@ export class JuelFrame extends LitElement {
         const source = e.source as Window;
         const detail: FrameMessageDetail = {
             data: e.data,
-            pending: fromBack,
+            pending: fromBack || late,
             reply: (data: unknown) => source.postMessage(data, '*'),
+            ...(late ? { late: true, back: () => this.goBack() } : {}),
         };
         const go = this.emit(FrameEvents.message, detail, true);
 
