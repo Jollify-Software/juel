@@ -26,7 +26,9 @@ import { parseAspect } from './parseAspect';
  *   is swapped out anyway. A click can still land in the page as it goes, so
  *   it's kept for half a second: what it says then comes with `late: true`
  *   (and `pending`), and `back()` puts it on show again, as it was, in place
- *   of the new one (words have begun to be typed in it, say).
+ *   of the new one (words have begun to be typed in it, say). It's told as it
+ *   goes, `{ type: 'juel-frame-away' }`, so it can stop its sound and films,
+ *   and `{ type: 'juel-frame-back' }` when it's on show again.
  * - `toViewportRect(rect)` maps a rect in the page to the window's px.
  * - `send(data)` posts to the shown frame. Messages from either frame arrive
  *   as `frame-message` `{ data, pending, reply(data) }`; `pending` is true for
@@ -188,8 +190,10 @@ export class JuelFrame extends LitElement {
     private swap() {
         const old = this.frame;
         this.showOther();
-        if (this.askFirst) this.retired = { frame: old, timer: window.setTimeout(() => this.clearRetired(), 500) };
-        else this.empty(old);
+        if (this.askFirst) {
+            this.retired = { frame: old, timer: window.setTimeout(() => this.clearRetired(), 500) };
+            old.contentWindow?.postMessage({ type: 'juel-frame-away' }, '*');
+        } else this.empty(old);
         this.emit(FrameEvents.load, { frame: this.frame });
     }
 
@@ -201,6 +205,7 @@ export class JuelFrame extends LitElement {
         const other = this.frame;
         this.showOther();
         this.empty(other);
+        this.frame.contentWindow?.postMessage({ type: 'juel-frame-back' }, '*');
         this.emit(FrameEvents.load, { frame: this.frame });
     }
 

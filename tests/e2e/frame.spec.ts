@@ -98,9 +98,9 @@ test('frame: ask-first keeps the page swapped out a moment, and a late word from
             frame.addEventListener('frame-message', e => {
                 const { data, pending, late, back } = (e as CustomEvent).detail;
                 heard.push(`${late ? 'late ' : pending ? 'behind ' : ''}${data.type}`);
-                if (late && comeBack) back();
+                if (late && comeBack && data.type === 'typed') back();
             });
-            const content = (name: string) => `<script>addEventListener('message', e => { if (e.data.type === 'juel-frame-ask') { parent.postMessage({ type: 'juel-frame-answer', id: e.data.id }, '*'); ${name === 'one' ? "setTimeout(() => parent.postMessage({ type: 'typed' }, '*'), 100);" : ''} } if (e.data === 'who') parent.postMessage({ type: '${name}' }, '*'); }); parent.postMessage({ type: 'ready' }, '*');<\/script>`;
+            const content = (name: string) => `<script>addEventListener('message', e => { if (e.data.type === 'juel-frame-ask') { parent.postMessage({ type: 'juel-frame-answer', id: e.data.id }, '*'); ${name === 'one' ? "setTimeout(() => parent.postMessage({ type: 'typed' }, '*'), 100);" : ''} } if (/away|back/.test(e.data.type)) parent.postMessage({ type: '${name} ' + e.data.type }, '*'); if (e.data === 'who') parent.postMessage({ type: '${name}' }, '*'); }); parent.postMessage({ type: 'ready' }, '*');<\/script>`;
             frame.srcdoc = content('one');
             await wait(() => heard.includes('ready'));
             await new Promise(r => setTimeout(r, 150));
@@ -116,6 +116,7 @@ test('frame: ask-first keeps the page swapped out a moment, and a late word from
         };
         return { left: await run(false), back: await run(true) };
     });
-    expect(seen.left).toEqual({ heard: ['ready', 'behind ready', 'late typed', 'two'], empty: ['back about:blank', 'shown page'] });
-    expect(seen.back).toEqual({ heard: ['ready', 'behind ready', 'late typed', 'one'], empty: ['back about:blank', 'shown page'] });
+    // Each is told as it goes, and as it comes back (its sound stops, and plays on).
+    expect(seen.left).toEqual({ heard: ['ready', 'behind ready', 'late one juel-frame-away', 'late typed', 'two'], empty: ['back about:blank', 'shown page'] });
+    expect(seen.back).toEqual({ heard: ['ready', 'behind ready', 'late one juel-frame-away', 'late typed', 'one juel-frame-back', 'one'], empty: ['back about:blank', 'shown page'] });
 });
