@@ -34,3 +34,50 @@ test('frame: cancelling the ready message keeps the page on show; the next conte
     });
     expect(seen).toEqual(['one', 'one', 'three']);
 });
+
+test('frame: ask-first hears what the page on show had already said before it swaps', async ({ page }) => {
+    await page.goto('examples/Display/Frame/frame.html');
+    const seen = await page.evaluate(async () => {
+        const run = async (ask: boolean, answers: boolean) => {
+            const frame = document.createElement('juel-frame') as HTMLElement & { srcdoc: string };
+            frame.setAttribute('buffered', '');
+            frame.setAttribute('ready-type', 'ready');
+            if (ask) frame.setAttribute('ask-first', '');
+            document.body.append(frame);
+            const heard: string[] = [];
+            let clicked = false;
+            frame.addEventListener('frame-message', e => {
+                const { data, pending } = (e as CustomEvent).detail;
+                heard.push(`${pending ? 'behind' : 'shown'} ${data.type}`);
+                if (data.type === 'click' && !pending) clicked = true;
+                if (data.type === 'ready' && pending && clicked) { e.preventDefault(); heard.push('kept'); }
+            });
+            const wait = async (ok: () => boolean) => { for (let i = 0; i < 60 && !ok(); i++) await new Promise(r => setTimeout(r, 25)); };
+            const answer = answers ? `addEventListener('message', e => { if (e.data.type === 'juel-frame-ask') parent.postMessage({ type: 'juel-frame-answer', id: e.data.id }, '*'); });` : '';
+            frame.srcdoc = `<script>${answer} parent.postMessage({ type: 'ready' }, '*');<\/script>`;
+            await wait(() => heard.length > 0);
+            const shown = [...frame.shadowRoot!.querySelectorAll('iframe')].find(f => !f.classList.contains('back'))!;
+            // The page on show is clicked as the new one says it's ready: its word of it is posted just after, and waits behind it.
+            const once = (e: MessageEvent) => {
+                if (e.data?.type !== 'ready') return;
+                window.removeEventListener('message', once, true);
+                window.dispatchEvent(new MessageEvent('message', { data: e.data, source: e.source }));
+                e.stopImmediatePropagation();
+                window.dispatchEvent(new MessageEvent('message', { data: { type: 'click' }, source: shown.contentWindow }));
+            };
+            window.addEventListener('message', once, true);
+            frame.srcdoc = `<script>parent.postMessage({ type: 'ready' }, '*');<\/script>`;
+            await new Promise(r => setTimeout(r, 700));
+            const swapped = shown.classList.contains('back');
+            frame.remove();
+            return { heard, swapped };
+        };
+        return { asked: await run(true, true), silent: await run(true, false), before: await run(false, true) };
+    });
+    expect(seen.asked).toEqual({ heard: ['shown ready', 'shown click', 'behind ready', 'kept'], swapped: false });
+    // One that never answers is waited for, not for ever.
+    expect(seen.silent).toEqual({ heard: ['shown ready', 'shown click', 'behind ready', 'kept'], swapped: false });
+    // Without it the swap comes first, and the click is lost.
+    expect(seen.before.swapped).toBe(true);
+    expect(seen.before.heard).not.toContain('shown click');
+});
