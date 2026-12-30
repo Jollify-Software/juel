@@ -79,6 +79,30 @@ describe("MessageBoxButtonStrategies", () => {
         expect(resolve).toHaveBeenCalledWith({ status: MessageBoxResultStatus.Cancel });
     });
 
+    test.each([MessageBoxButtons.YesNoCancel, MessageBoxButtons.RetryCancel, MessageBoxButtons.AbortRetryIgnore])("Escape cancels every box with a Cancel button, but not the press that opened it (%s)", buttons => {
+        MessageBoxButtonStrategies[buttons](args, msgBox, resolve, reject);
+
+        const dialog = msgBox.querySelector("#dialog");
+        dialog.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" }));
+        expect(resolve).not.toHaveBeenCalled();
+        dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        dialog.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" }));
+
+        expect(resolve).toHaveBeenCalledTimes(1);
+        expect(resolve).toHaveBeenCalledWith({ status: MessageBoxResultStatus.Cancel, value: "the-value" });
+        expect(document.body.contains(msgBox)).toBe(false);
+    });
+
+    test("YesNo has no Cancel, so Escape isn't an answer", () => {
+        MessageBoxButtonStrategies[MessageBoxButtons.YesNo](args, msgBox, resolve, reject);
+
+        const dialog = msgBox.querySelector("#dialog");
+        dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        dialog.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" }));
+
+        expect(resolve).not.toHaveBeenCalled();
+    });
+
     test("OKCancel: letting go of the Escape that opened it, or holding it down, isn't an answer", () => {
         MessageBoxButtonStrategies[MessageBoxButtons.OKCancel](args, msgBox, resolve, reject);
 

@@ -108,6 +108,7 @@ MessageBoxButtonStrategies[MessageBoxButtons.YesNoCancel] = function(args, msgBo
         resolve({ status: MessageBoxResultStatus.Cancel, value: args.value });
         msgBox.remove();
     };
+    OnKey(msgBox.querySelector('#dialog'), e => e.key == "Escape", cancelClick);
     yesBtn.addEventListener("button-clicked", yesClick);
     noBtn.addEventListener("button-clicked", () => {
         resolve({ status: MessageBoxResultStatus.No });
@@ -129,6 +130,7 @@ MessageBoxButtonStrategies[MessageBoxButtons.RetryCancel] = function(args, msgBo
         resolve({ status: MessageBoxResultStatus.Cancel, value: args.value });
         msgBox.remove();
     };
+    OnKey(msgBox.querySelector('#dialog'), e => e.key == "Escape", cancelClick);
     retryBtn.addEventListener("button-clicked", retryClick);
     cancelBtn.addEventListener("button-clicked", cancelClick);
     msgBox.querySelector("#dialog-footer").append(cancelBtn, retryBtn);
@@ -153,6 +155,7 @@ MessageBoxButtonStrategies[MessageBoxButtons.AbortRetryIgnore] = function(args, 
         resolve({ status: MessageBoxResultStatus.No });
         msgBox.remove();
     });
+    OnKey(msgBox.querySelector('#dialog'), e => e.key == "Escape", cancelClick);
     retryBtn.addEventListener("button-clicked", retryClick);
     cancelBtn.addEventListener("button-clicked", cancelClick);
     msgBox.querySelector("#dialog-footer").append(abortBtn, cancelBtn, retryBtn);
