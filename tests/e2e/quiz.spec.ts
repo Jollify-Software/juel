@@ -799,3 +799,33 @@ test("a card's marks suit the card, not a dark page's pale colours", async ({ pa
     });
     expect(colours).toEqual(['rgb(21, 128, 61)', 'rgb(185, 28, 28)']);
 });
+
+for (const width of [1280, 390]) test(`sort and match: saying right or wrong doesn't move the buttons (${width} wide)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    for (const id of ['sort', 'match']) {
+        const q = quiz(page, id);
+        const tops = () => q.evaluate(e => {
+            const from = e.getBoundingClientRect().top;
+            return ['check', 'show', 'reset'].map(c => Math.round(e.shadowRoot!.querySelector(`juel-button.${c}`)!.getBoundingClientRect().top - from));
+        });
+        await q.evaluate((e: any) => { e.move(0, e.type === 'match' ? 0 : 1); });
+        await q.evaluate((e: any) => e.updateComplete);
+        const before = await tops();
+        await q.locator('juel-button.check').click();
+        await expect(q.locator('.verdict')).toHaveText('Not quite.');
+        expect(await tops(), id).toEqual(before);
+    }
+});
+
+test('Check can be read before an answer is picked, and is grey, not a paler blue', async ({ page }) => {
+    const button = quiz(page, 'one').locator('juel-button.check button');
+    await expect(button).toBeDisabled();
+    const look = await button.evaluate(b => { const s = getComputedStyle(b); return { opacity: s.opacity, words: s.color, back: s.backgroundColor }; });
+    const light = (c: string) => { const [r, g, b] = c.match(/[\d.]+/g)!.map(Number).map(v => v / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const [hi, lo] = [light(look.words), light(look.back)].sort((a, b) => b - a);
+    expect(look.opacity).toBe('1');
+    expect((hi + 0.05) / (lo + 0.05)).toBeGreaterThan(4.5);
+    await item(page, 'one', 'Mars').click();
+    await expect(button).toBeEnabled();
+    expect(await button.evaluate(b => getComputedStyle(b).backgroundColor)).not.toBe(look.back);
+});
