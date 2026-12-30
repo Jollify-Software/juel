@@ -126,7 +126,7 @@ It changes only through `quiz.apply(message)`:
 | Message | |
 |---|---|
 | `{ type: 'quiz-select', index, on }` | Choose or unchoose an item (a radio quiz clears the others). Clears `checked`; choosing what is already chosen changes nothing. |
-| `{ type: 'quiz-check' }` | Marks the chosen items right/wrong. A choice quiz opens the answer dialog; sort and match say right or wrong under the groups. |
+| `{ type: 'quiz-check' }` | Marks the chosen items right/wrong. A choice quiz opens the answer dialog; sort and match say right or wrong beside the buttons (under them where there isn't room), so the buttons never move. |
 | `{ type: 'quiz-move', index, to }` | Sort/match: put item `index` in group or slot `to` (null: the pool). Clears `checked`; a move to where the item already is changes nothing. |
 | `{ type: 'quiz-reveal' }` | Marks the right items; sort and match place every item in its group or slot. |
 | `{ type: 'quiz-reset' }` | Back to the start; closes the dialog. |

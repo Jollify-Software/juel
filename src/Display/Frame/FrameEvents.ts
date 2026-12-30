@@ -11,6 +11,10 @@ export interface FrameMessageDetail {
     data: any;
     /** True when it came from the buffered frame still loading behind. */
     pending: boolean;
+    /** With `ask-first`: it came from the page swapped out a moment ago (`pending` is true too). */
+    late?: boolean;
+    /** A late one's page is put back on show, as it was. */
+    back?(): void;
     /** Posts back to the frame that sent this message. */
     reply(data: unknown): void;
 }

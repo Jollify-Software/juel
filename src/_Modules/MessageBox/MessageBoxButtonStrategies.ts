@@ -21,6 +21,22 @@ function GetType(args: MessageBoxArgs, name: string, type: string) {
     return EscapeHtml(args.types && args.types[name] ? args.types[name] : type);
 }
 
+/**
+ * Calls `answer` for a key pressed and let go in the box. Letting go of the key that opened it isn't an answer: Escape in a
+ * form that asks before closing opened the question and dismissed it with the same press, so it was never seen.
+ */
+function OnKey(element: Element, takes: (e: KeyboardEvent) => boolean, answer: () => void) {
+    let pressed: string | null = null;
+    element.addEventListener("keydown", (e: KeyboardEvent) => {
+        // Held down since before the box opened: still the press that opened it.
+        if (!e.repeat) pressed = e.key;
+    });
+    element.addEventListener("keyup", (e: KeyboardEvent) => {
+        if (pressed === e.key && takes(e)) answer();
+        pressed = null;
+    });
+}
+
 MessageBoxButtonStrategies[MessageBoxButtons.OK] = function(args, msgBox, resolve, reject) {
     let lbl = GetLabel(args, "ok", "OK");
     let okBtn = ElementFromHtml(`<juel-button type="primary" label="${lbl}"></juel-button>`);
@@ -29,7 +45,7 @@ MessageBoxButtonStrategies[MessageBoxButtons.OK] = function(args, msgBox, resolv
         msgBox.remove();
     };
     okBtn.addEventListener("button-clicked", okClick);
-    okBtn.addEventListener("keyup", okClick);
+    OnKey(okBtn, () => true, okClick);
     msgBox.querySelector("#dialog-footer").append(okBtn);
 }
 MessageBoxButtonStrategies[MessageBoxButtons.OKCancel] = function(args, msgBox, resolve, reject) {
@@ -45,11 +61,7 @@ MessageBoxButtonStrategies[MessageBoxButtons.OKCancel] = function(args, msgBox, 
         resolve({ status: MessageBoxResultStatus.Cancel });
         msgBox.remove();
     };
-    msgBox.querySelector('#dialog').addEventListener('keyup', (e: KeyboardEvent) => {
-        if (e.key == "Escape") {
-            cancelClick();
-        }
-    });
+    OnKey(msgBox.querySelector('#dialog'), e => e.key == "Escape", cancelClick);
     okBtn.addEventListener("button-clicked", okClick);
     cancelBtn.addEventListener("button-clicked", cancelClick);
     msgBox.querySelector("#dialog-footer").append(cancelBtn, okBtn);
@@ -96,6 +108,7 @@ MessageBoxButtonStrategies[MessageBoxButtons.YesNoCancel] = function(args, msgBo
         resolve({ status: MessageBoxResultStatus.Cancel, value: args.value });
         msgBox.remove();
     };
+    OnKey(msgBox.querySelector('#dialog'), e => e.key == "Escape", cancelClick);
     yesBtn.addEventListener("button-clicked", yesClick);
     noBtn.addEventListener("button-clicked", () => {
         resolve({ status: MessageBoxResultStatus.No });
@@ -117,6 +130,7 @@ MessageBoxButtonStrategies[MessageBoxButtons.RetryCancel] = function(args, msgBo
         resolve({ status: MessageBoxResultStatus.Cancel, value: args.value });
         msgBox.remove();
     };
+    OnKey(msgBox.querySelector('#dialog'), e => e.key == "Escape", cancelClick);
     retryBtn.addEventListener("button-clicked", retryClick);
     cancelBtn.addEventListener("button-clicked", cancelClick);
     msgBox.querySelector("#dialog-footer").append(cancelBtn, retryBtn);
@@ -141,6 +155,7 @@ MessageBoxButtonStrategies[MessageBoxButtons.AbortRetryIgnore] = function(args, 
         resolve({ status: MessageBoxResultStatus.No });
         msgBox.remove();
     });
+    OnKey(msgBox.querySelector('#dialog'), e => e.key == "Escape", cancelClick);
     retryBtn.addEventListener("button-clicked", retryClick);
     cancelBtn.addEventListener("button-clicked", cancelClick);
     msgBox.querySelector("#dialog-footer").append(abortBtn, cancelBtn, retryBtn);

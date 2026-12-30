@@ -35,7 +35,8 @@ const PropertyOf: Record<Part, string> = { x: 'translate', y: 'translate', rotat
  * the individual properties, which combine with an animation of `transform`; rotate X, rotate Y and skew
  * go in `transform`, after anything else already there, which is shown in a box of its own and never lost.
  *
- * A value a slider can't show (a formula such as `calc(…)`) is shown as text with a clear button.
+ * A value a slider can't show (a formula such as `calc(…)`) is shown as text with a clear button; `formulaText` can say
+ * it in words instead (its `null`: shown as it is).
  * `formulas` lists the properties with a calculator button, which fires `formula-requested`
  * `{ property }`: building the formula is the page's. **Origin** opens a `juel-point-selector` in `box`
  * mode (`aspect` is the element's width over its height), so the point is picked in place, with the
@@ -66,6 +67,8 @@ export class JuelTransformEditor extends LitElement {
     @property({ attribute: false }) declarations: Record<string, string | undefined> = {};
     /** The properties with a calculator button (`formula-requested`). */
     @property({ attribute: false }) formulas: readonly string[] = [];
+    /** What a formula is called in its row, for a page that knows what it does ("Follows the progress"); null shows the formula. */
+    @property({ attribute: false }) formulaText?: (formula: string) => string | null;
     /** The element's width over its height, for the origin picker's box. */
     @property({ type: Number }) aspect = 1.6;
     /** How many px one of each unit is, so changing the unit keeps the distance (`juel-number`'s `basis`). */
@@ -94,12 +97,17 @@ export class JuelTransformEditor extends LitElement {
                 @click=${() => this.set(part, '')}></juel-button>` : nothing}</span>`;
     }
 
+    private formulaRow(value: string) {
+        const words = this.formulaText?.(value);
+        return words ? html`<span class="formula">${words}</span>` : html`<code class="formula" title=${value}>${value}</code>`;
+    }
+
     /** One row: a slider, number and unit, or the formula as text when a slider can't show it. */
     private row(label: string, part: Part, value: string, units: string[], ranges: Record<string, NumberRange> | null, extra: { min?: number; max?: number; step?: number; fallback?: number; placeholder?: string } = {}) {
         const unit = /[a-z%]+$/i.exec(value)?.[0];
         return html`<div class="row" data-part=${part}><span class="lbl">${label}</span>
             ${value && !isPlainLength(value)
-                ? html`<code class="formula" title=${value}>${value}</code>`
+                ? this.formulaRow(value)
                 : html`<juel-number class="part" slider hide-label label=${label} .units=${units} .unit=${unit && units.includes(unit) ? unit : units[0] ?? ''}
                     .text=${value} .ranges=${ranges ?? undefined} .basis=${units.includes('px') ? this.basis : undefined}
                     min=${extra.min ?? nothing} max=${extra.max ?? nothing} step=${extra.step ?? nothing}

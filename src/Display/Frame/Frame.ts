@@ -18,6 +18,19 @@ import { parseAspect } from './parseAspect';
  *   with `ready-type="ready"`, the first message whose `type` matches.
  *   `preventDefault()` on that `frame-message` keeps the page on show (words
  *   are being typed in it, say); the next content loads and swaps as usual.
+ * - `ask-first` (with `ready-type`): before a swap the page on show is asked
+ *   whether it's done: it's sent `{ type: 'juel-frame-ask', id }` and answers
+ *   its parent with `{ type: 'juel-frame-answer', id }`. Messages keep their
+ *   order, so a click or a key it was already telling the app about is heard
+ *   first, and the app can still cancel. A page that doesn't answer in 150 ms
+ *   is swapped out anyway. A click can still land in the page as it goes, so
+ *   it's kept for half a second: what it says then comes with `late: true`
+ *   (and `pending`), and `back()` puts it on show again, as it was, in place
+ *   of the new one (words have begun to be typed in it, say). It's told as it
+ *   goes, `{ type: 'juel-frame-away' }`, so it can stop its sound and films,
+ *   and `{ type: 'juel-frame-back' }` when it's on show again. After the half
+ *   second it's asked once more, and goes when it has answered, or 2 seconds
+ *   later: on a busy computer what it said before can still be waiting.
  * - `toViewportRect(rect)` maps a rect in the page to the window's px.
  * - `send(data)` posts to the shown frame. Messages from either frame arrive
  *   as `frame-message` `{ data, pending, reply(data) }`; `pending` is true for
@@ -50,6 +63,7 @@ export class JuelFrame extends LitElement {
     @property({ type: Number, attribute: 'design-width' }) designWidth = 1280;
     @property({ type: Boolean }) buffered = false;
     @property({ attribute: 'ready-type' }) readyType: string | null = null;
+    @property({ type: Boolean, attribute: 'ask-first' }) askFirst = false;
     /** Accessible name for the iframe. */
     @property({ attribute: 'frame-title' }) frameTitle = 'Preview';
 
@@ -59,6 +73,11 @@ export class JuelFrame extends LitElement {
     /** Which of the two iframes is on show. */
     private front: 'a' | 'b' = 'a';
     private backPending = false;
+    /** The page behind's ready message, kept while the page on show is asked (`ask-first`). */
+    private asking: { id: number; ready: MessageEvent; timer: number } | null = null;
+    private asked = 0;
+    /** The page last swapped out, kept a moment (`ask-first`), the timer that clears it, and the last question it was asked. */
+    private retired: { frame: HTMLIFrameElement; timer: number; id?: number } | null = null;
     private resizeObserver?: ResizeObserver;
     private onWindowMessage = (e: MessageEvent) => this.handleMessage(e);
 
@@ -81,6 +100,8 @@ export class JuelFrame extends LitElement {
     disconnectedCallback() {
         super.disconnectedCallback();
         window.removeEventListener('message', this.onWindowMessage);
+        this.stopAsking();
+        this.clearRetired();
         this.resizeObserver?.disconnect();
     }
 
@@ -139,6 +160,10 @@ export class JuelFrame extends LitElement {
     private load() {
         if (!this.frameA) return;
         const target = this.buffered && this.hasContent(this.frame) ? this.backFrame : this.frame;
+        this.stopAsking();
+        // The retired page is the one loaded into.
+        if (this.retired) clearTimeout(this.retired.timer);
+        this.retired = null;
         if (target === this.backFrame) this.backPending = true;
         if (this.srcdoc != null) {
             target.removeAttribute('src');
@@ -166,6 +191,49 @@ export class JuelFrame extends LitElement {
     /** Shows the back frame and retires the old one. */
     private swap() {
         const old = this.frame;
+        this.showOther();
+        if (this.askFirst) {
+            this.retired = { frame: old, timer: window.setTimeout(() => this.askRetired(), 500) };
+            old.contentWindow?.postMessage({ type: 'juel-frame-away' }, '*');
+        } else this.empty(old);
+        this.emit(FrameEvents.load, { frame: this.frame });
+    }
+
+    /** The page just swapped out is on show again, and the one that took its place goes. */
+    private goBack() {
+        if (!this.retired) return;
+        clearTimeout(this.retired.timer);
+        this.retired = null;
+        const other = this.frame;
+        this.showOther();
+        this.empty(other);
+        this.frame.contentWindow?.postMessage({ type: 'juel-frame-back' }, '*');
+        this.emit(FrameEvents.load, { frame: this.frame });
+    }
+
+    /** A timer can run before messages that came first: the page swapped out is emptied once it has answered, so all it said is heard. */
+    private askRetired() {
+        if (!this.retired) return;
+        this.retired.id = ++this.asked;
+        this.retired.timer = window.setTimeout(() => this.clearRetired(), 2000);
+        this.retired.frame.contentWindow?.postMessage({ type: 'juel-frame-ask', id: this.asked }, '*');
+    }
+
+    private clearRetired() {
+        if (!this.retired) return;
+        clearTimeout(this.retired.timer);
+        this.empty(this.retired.frame);
+        this.retired = null;
+    }
+
+    /** Stops a page (media, timers) without a load event of its own. */
+    private empty(frame: HTMLIFrameElement) {
+        frame.removeAttribute('srcdoc');
+        frame.setAttribute('src', 'about:blank');
+    }
+
+    private showOther() {
+        const old = this.frame;
         this.backPending = false;
         this.front = this.front === 'a' ? 'b' : 'a';
         const shown = this.frame;
@@ -175,22 +243,43 @@ export class JuelFrame extends LitElement {
         old.classList.add('back');
         old.setAttribute('aria-hidden', 'true');
         old.setAttribute('tabindex', '-1');
-        // Stop the retired page (media, timers) without a load event of its own.
-        old.removeAttribute('srcdoc');
-        old.setAttribute('src', 'about:blank');
-        this.emit(FrameEvents.load, { frame: shown });
     }
 
-    private handleMessage(e: MessageEvent) {
+    private stopAsking() {
+        if (this.asking) clearTimeout(this.asking.timer);
+        this.asking = null;
+    }
+
+    /** The page on show has answered, or didn't in time: the ready message it held up goes on. */
+    private answered() {
+        const ready = this.asking?.ready;
+        this.stopAsking();
+        if (ready) this.handleMessage(ready, true);
+    }
+
+    private handleMessage(e: MessageEvent, asked = false) {
         const fromFront = e.source === this.frame?.contentWindow;
         const fromBack = !fromFront && this.backPending && e.source === this.backFrame?.contentWindow;
-        if (!fromFront && !fromBack) return;
+        const late = !fromFront && !!this.retired && e.source === this.retired.frame.contentWindow;
+        if (!fromFront && !fromBack && !late) return;
+        if (e.data?.type === 'juel-frame-answer') {
+            if (fromFront && e.data.id === this.asking?.id) this.answered();
+            else if (late && e.data.id === this.retired!.id) this.clearRetired();
+            return;
+        }
+        if (fromBack && this.askFirst && !asked && this.readyType && e.data?.type === this.readyType) {
+            this.stopAsking();
+            this.asking = { id: ++this.asked, ready: e, timer: window.setTimeout(() => this.answered(), 150) };
+            this.send({ type: 'juel-frame-ask', id: this.asked });
+            return;
+        }
 
         const source = e.source as Window;
         const detail: FrameMessageDetail = {
             data: e.data,
-            pending: fromBack,
+            pending: fromBack || late,
             reply: (data: unknown) => source.postMessage(data, '*'),
+            ...(late ? { late: true, back: () => this.goBack() } : {}),
         };
         const go = this.emit(FrameEvents.message, detail, true);
 

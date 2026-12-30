@@ -30,6 +30,8 @@ export const QuizStyles = css`
         --hover-background-color: var(--juel-primary-hover, color-mix(in srgb, #007bff 80%, #000));
         --hover-border-color: var(--hover-background-color);
     }
+    /* Before there's an answer to check: grey, and still readable (6:1). Faded, its white words were 2.1:1 on pale blue. */
+    juel-button.check[disabled] { --button-disabled-opacity: 1; --background-color: #5b6470; --color: #fff; }
     /* Check and Reset take the quiz's text size: juel-button's words are otherwise 1rem whatever the quiz's size. */
     .actions juel-button { --font-size: 1em; }
     .items { display: flex; flex-direction: column; gap: var(--quiz-gap); margin: 0 0 var(--quiz-gap); padding: 0; border: 0; }
@@ -59,7 +61,10 @@ export const QuizStyles = css`
     .item.wrong { border-color: var(--quiz-wrong); }
     .item.wrong .mark { color: var(--quiz-wrong); }
     .actions { display: flex; gap: var(--quiz-gap); }
+    /* Sort and match say right or wrong after the buttons, on their line if there's room: above them, it pushed them down as they were pressed. */
+    .foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--quiz-gap) calc(2 * var(--quiz-gap)); }
     .verdict { font-weight: 700; margin: 0 0 0.5em; }
+    .foot .verdict { margin: 0; }
     .verdict.right { color: var(--quiz-right); }
     .verdict.wrong { color: var(--quiz-wrong); }
     .explanation > :first-child { margin-top: 0; }
@@ -87,6 +92,8 @@ export const QuizStyles = css`
         /* Its marks are read on its own background, not the page's: a dark theme's pale green can't be seen on a white card. */
         --quiz-right: light-dark(#15803d, #4ade80); --quiz-wrong: light-dark(#b91c1c, #f87171);
     }
+    /* A placed card keeps room for its mark, so Check's tick or cross can't wrap its words and move the buttons. */
+    :is(.group-items, .slot) .chip:not(.right, .wrong)::after { content: '\\2717'; visibility: hidden; }
     .chip.dragging { cursor: grabbing; position: relative; z-index: 1; pointer-events: none; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25); }
     .chip.picked { outline: 3px solid var(--quiz-accent); outline-offset: 2px; }
     .chip .text > p { margin: 0; }

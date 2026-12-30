@@ -195,16 +195,39 @@ export namespace TipsModule {
         el.hidden = false;
         // A window (`showModal`) is in the browser's top layer, over any z-index: so is the tip, or it opens behind the window.
         if (el.showPopover && !el.matches(":popover-open")) el.showPopover();
-        computePosition(element, el, {
+        const menu = besideMenu(element);
+        computePosition(menu ?? element, el, {
             strategy: "fixed",
-            placement: "bottom",
-            middleware: [offset(6), flip(), shift({ padding: 4 })],
+            placement: menu ? "left" : "bottom",
+            middleware: [offset(6), menu ? flip({ fallbackPlacements: ["right", "bottom", "top"] }) : flip(), shift({ padding: 4 })],
         }).then(({ x, y, placement }) => {
             if (current !== element) return;
             el.style.left = `${x}px`;
             el.style.top = `${y}px`;
             el.dataset.placement = placement;
         });
+    }
+
+    // Under a menu's item a tip lies over the items below it, the next ones to be pressed. So it goes beside the menu
+    // (and beside a submenu that's open), level with the item: this is that place, or null for what isn't in a menu.
+    function besideMenu(element: Element) {
+        const item = element.closest('juel-menu-item, [role="menuitem"]');
+        const menu = item?.closest("juel-menu, juel-context-menu");
+        if (!item || !menu) return null;
+        return {
+            contextElement: element,
+            getBoundingClientRect() {
+                const own = item.getBoundingClientRect();
+                let left = own.left, right = own.right;
+                for (const other of Array.from(menu.querySelectorAll('juel-menu-item, [role="menuitem"]'))) {
+                    const r = other.getBoundingClientRect();
+                    if (!r.width || !r.height || getComputedStyle(other).visibility === "hidden") continue;
+                    left = Math.min(left, r.left);
+                    right = Math.max(right, r.right);
+                }
+                return { x: left, y: own.top, left, right, top: own.top, bottom: own.bottom, width: right - left, height: own.height };
+            },
+        };
     }
 
     /** Hides the tooltip, if one shows, and gives the element its title back. */

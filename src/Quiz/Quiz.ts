@@ -525,16 +525,18 @@ export class JuelQuiz extends LitElement {
                 ${places}
             </div>
             <div class="announce" aria-live="polite">${this.announcement}</div>
-            ${this.current.checked && !shown
-                ? html`<p class="verdict ${right ? 'right' : 'wrong'}" role="status">${right ? this.rightLabel : this.wrongLabel}</p>`
-                : nothing}
             ${shown && this.explanation() ? html`<div class="explanation" part="explanation">${this.copy(this.explanation())}</div>` : nothing}
-            <div class="actions" part="actions">
-                <juel-button class="check" label=${this.checkLabel} ?disabled=${shown || placed.every(p => p === null)}
-                    @click=${() => this.check()}></juel-button>
-                <juel-button class="show" type="plain" label=${this.showLabel} ?disabled=${shown}
-                    @click=${() => this.reveal()}></juel-button>
-                <juel-button class="reset" type="plain" label=${this.tryAgainLabel} @click=${() => this.reset()}></juel-button>
+            <div class="foot">
+                <div class="actions" part="actions">
+                    <juel-button class="check" label=${this.checkLabel} ?disabled=${shown || placed.every(p => p === null)}
+                        @click=${() => this.check()}></juel-button>
+                    <juel-button class="show" type="plain" label=${this.showLabel} ?disabled=${shown}
+                        @click=${() => this.reveal()}></juel-button>
+                    <juel-button class="reset" type="plain" label=${this.tryAgainLabel} @click=${() => this.reset()}></juel-button>
+                </div>
+                ${this.current.checked && !shown
+                    ? html`<p class="verdict ${right ? 'right' : 'wrong'}" role="status">${right ? this.rightLabel : this.wrongLabel}</p>`
+                    : nothing}
             </div>`;
     }
 }

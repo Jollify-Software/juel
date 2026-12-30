@@ -58,6 +58,8 @@ export namespace MessageBoxModule {
         return new Promise((resolve, reject) => {
             const resolvePromise = (value: unknown) => {
                 shown = false;
+                // Closed, not only taken off the page: closing is what puts the keyboard back where it was.
+                if (msgBox.open && typeof msgBox.close === "function") msgBox.close();
                 resolve(value);
             };
 
