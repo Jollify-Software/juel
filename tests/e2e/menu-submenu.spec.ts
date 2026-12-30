@@ -40,3 +40,49 @@ test('the arrow keys skip a shut submenu\'s items, and walk an open one\'s', asy
     await page.keyboard.press('ArrowDown');
     expect(await focused()).toBe('html');
 });
+
+// For a screen reader the submenu's lines weren't inside a menu (axe: aria-required-parent, critical), and nothing said
+// that the item opens one.
+test('to a screen reader, an item with a submenu opens a menu of its own', async ({ page }) => {
+    await page.goto('examples/Menus/Menu/context-menu.html');
+    await page.waitForFunction(() => (window as any).exampleReady);
+    await page.evaluate(() => {
+        const host = document.createElement('div');
+        host.id = 'host';
+        document.body.append(host);
+        host.innerHTML = `
+            <juel-menu trigger="click">
+                <button slot="trigger">More</button>
+                <juel-menu-item value="rename" label="Rename"></juel-menu-item>
+                <juel-menu-item value="export" label="Export">
+                    <juel-menu-item value="pdf" label="PDF"></juel-menu-item>
+                </juel-menu-item>
+                <juel-menu-item value="insert" label="Insert" aria-label="Insert something">
+                    <juel-menu-item value="picture" label="Picture"></juel-menu-item>
+                </juel-menu-item>
+            </juel-menu>`;
+    });
+    await page.locator('#host button').click();
+    const item = page.locator('#host juel-menu-item[value="export"]');
+    await expect(item).toHaveAttribute('aria-haspopup', 'menu');
+    await expect(item).toHaveAttribute('aria-expanded', 'false');
+    await item.hover();
+    await expect(item).toHaveAttribute('aria-expanded', 'true');
+    // As Chrome tells it to a screen reader: PDF is in a menu called Export, and Export isn't called "Export PDF".
+    await expect(page.getByRole('menuitem', { name: 'Export', exact: true })).toBeVisible();
+    // (Its items are slotted into it, so Chrome's own tree is asked, not a locator inside a locator.)
+    const { nodes } = await (await page.context().newCDPSession(page)).send('Accessibility.getFullAXTree');
+    const above = (name: string) => {
+        const said = [];
+        for (let n = nodes.find(n => n.role?.value === 'menuitem' && n.name?.value === name); n; n = nodes.find(p => p.nodeId === n!.parentId))
+            if (!n.ignored && /^menu/.test(n.role?.value)) said.push(`${n.role!.value} ${n.name?.value ?? ''}`.trim());
+        return said;
+    };
+    expect(above('PDF')).toEqual(['menuitem PDF', 'menu Export', 'menuitem Export', 'menu']);
+    // A name the page gave it stays, and an item with no submenu says nothing of one.
+    await expect(page.locator('#host juel-menu-item[value="insert"]')).toHaveAttribute('aria-label', 'Insert something');
+    await expect(page.locator('#host juel-menu-item[value="rename"]')).not.toHaveAttribute('aria-haspopup', /./);
+    // Its label changed, its name goes with it.
+    await item.evaluate(e => { (e as any).label = 'Save as'; });
+    await expect(item).toHaveAttribute('aria-label', 'Save as');
+});
