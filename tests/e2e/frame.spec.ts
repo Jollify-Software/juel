@@ -120,3 +120,39 @@ test('frame: ask-first keeps the page swapped out a moment, and a late word from
     expect(seen.left).toEqual({ heard: ['ready', 'behind ready', 'late one juel-frame-away', 'late typed', 'two'], empty: ['back about:blank', 'shown page'] });
     expect(seen.back).toEqual({ heard: ['ready', 'behind ready', 'late one juel-frame-away', 'late typed', 'one juel-frame-back', 'one'], empty: ['back about:blank', 'shown page'] });
 });
+
+test('frame: ask-first empties the page swapped out only once it has answered, so its last word is heard', async ({ page }) => {
+    await page.goto('examples/Display/Frame/frame.html');
+    const seen = await page.evaluate(async () => {
+        const run = async (answers: boolean) => {
+            const frame = document.createElement('juel-frame') as HTMLElement & { srcdoc: string };
+            frame.setAttribute('buffered', '');
+            frame.setAttribute('ready-type', 'ready');
+            frame.setAttribute('ask-first', '');
+            document.body.append(frame);
+            const heard: string[] = [];
+            frame.addEventListener('frame-message', e => {
+                const { data, late } = (e as CustomEvent).detail;
+                heard.push(`${late ? 'late ' : ''}${data.type}`);
+            });
+            const wait = async (ok: () => boolean) => { for (let i = 0; i < 60 && !ok(); i++) await new Promise(r => setTimeout(r, 25)); };
+            // Its last word is on its way as the half second ends: said just before the second answer.
+            frame.srcdoc = `<script>let asked = 0; addEventListener('message', e => { if (e.data.type !== 'juel-frame-ask') return; if (++asked === 2) { parent.postMessage({ type: 'last word' }, '*'); if (!${answers}) return; } parent.postMessage({ type: 'juel-frame-answer', id: e.data.id }, '*'); }); parent.postMessage({ type: 'ready' }, '*');<\/script>`;
+            await wait(() => heard.includes('ready'));
+            const old = [...frame.shadowRoot!.querySelectorAll('iframe')].find(f => !f.classList.contains('back'))!;
+            const empty = () => old.getAttribute('src') === 'about:blank';
+            frame.srcdoc = `<script>parent.postMessage({ type: 'ready' }, '*');<\/script>`;
+            await wait(() => old.classList.contains('back'));
+            await new Promise(r => setTimeout(r, 900));
+            const soon = empty();
+            if (!soon) await new Promise(r => setTimeout(r, 2000));
+            const inTheEnd = empty();
+            frame.remove();
+            return { said: heard.includes('late last word'), soon, inTheEnd };
+        };
+        return { answers: await run(true), silent: await run(false) };
+    });
+    expect(seen.answers).toEqual({ said: true, soon: true, inTheEnd: true });
+    // One that doesn't answer isn't kept for ever.
+    expect(seen.silent).toEqual({ said: true, soon: false, inTheEnd: true });
+});

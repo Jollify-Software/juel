@@ -28,7 +28,9 @@ import { parseAspect } from './parseAspect';
  *   (and `pending`), and `back()` puts it on show again, as it was, in place
  *   of the new one (words have begun to be typed in it, say). It's told as it
  *   goes, `{ type: 'juel-frame-away' }`, so it can stop its sound and films,
- *   and `{ type: 'juel-frame-back' }` when it's on show again.
+ *   and `{ type: 'juel-frame-back' }` when it's on show again. After the half
+ *   second it's asked once more, and goes when it has answered, or 2 seconds
+ *   later: on a busy computer what it said before can still be waiting.
  * - `toViewportRect(rect)` maps a rect in the page to the window's px.
  * - `send(data)` posts to the shown frame. Messages from either frame arrive
  *   as `frame-message` `{ data, pending, reply(data) }`; `pending` is true for
@@ -74,8 +76,8 @@ export class JuelFrame extends LitElement {
     /** The page behind's ready message, kept while the page on show is asked (`ask-first`). */
     private asking: { id: number; ready: MessageEvent; timer: number } | null = null;
     private asked = 0;
-    /** The page last swapped out, kept a moment (`ask-first`), and the timer that clears it. */
-    private retired: { frame: HTMLIFrameElement; timer: number } | null = null;
+    /** The page last swapped out, kept a moment (`ask-first`), the timer that clears it, and the last question it was asked. */
+    private retired: { frame: HTMLIFrameElement; timer: number; id?: number } | null = null;
     private resizeObserver?: ResizeObserver;
     private onWindowMessage = (e: MessageEvent) => this.handleMessage(e);
 
@@ -191,7 +193,7 @@ export class JuelFrame extends LitElement {
         const old = this.frame;
         this.showOther();
         if (this.askFirst) {
-            this.retired = { frame: old, timer: window.setTimeout(() => this.clearRetired(), 500) };
+            this.retired = { frame: old, timer: window.setTimeout(() => this.askRetired(), 500) };
             old.contentWindow?.postMessage({ type: 'juel-frame-away' }, '*');
         } else this.empty(old);
         this.emit(FrameEvents.load, { frame: this.frame });
@@ -207,6 +209,14 @@ export class JuelFrame extends LitElement {
         this.empty(other);
         this.frame.contentWindow?.postMessage({ type: 'juel-frame-back' }, '*');
         this.emit(FrameEvents.load, { frame: this.frame });
+    }
+
+    /** A timer can run before messages that came first: the page swapped out is emptied once it has answered, so all it said is heard. */
+    private askRetired() {
+        if (!this.retired) return;
+        this.retired.id = ++this.asked;
+        this.retired.timer = window.setTimeout(() => this.clearRetired(), 2000);
+        this.retired.frame.contentWindow?.postMessage({ type: 'juel-frame-ask', id: this.asked }, '*');
     }
 
     private clearRetired() {
@@ -254,6 +264,7 @@ export class JuelFrame extends LitElement {
         if (!fromFront && !fromBack && !late) return;
         if (e.data?.type === 'juel-frame-answer') {
             if (fromFront && e.data.id === this.asking?.id) this.answered();
+            else if (late && e.data.id === this.retired!.id) this.clearRetired();
             return;
         }
         if (fromBack && this.askFirst && !asked && this.readyType && e.data?.type === this.readyType) {
