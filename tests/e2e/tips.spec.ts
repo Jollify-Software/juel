@@ -95,3 +95,31 @@ test('a tip in a window is over the window, not behind it', async ({ page }) => 
     await expect(tip(page)).toBeHidden();
     expect(await tip(page).evaluate(t => t.matches(':popover-open'))).toBe(false);
 });
+
+for (const [where, style] of [['with room on its left', 'margin-left: 500px'], ["at the window's left edge", '']] as const) {
+    test(`a menu item's tip is beside the menu and covers none of its items (${where})`, async ({ page }) => {
+        await open(page);
+        await page.evaluate(style => {
+            document.querySelector('.row')!.insertAdjacentHTML('beforebegin', `<div style="${style}"><juel-menu id="m"><button slot="trigger">More</button>
+                <juel-menu-item value="a" label="Rename"></juel-menu-item>
+                <juel-menu-item value="b" id="b" label="Settings" title="The page's title and description, kept with the page"></juel-menu-item>
+                <juel-menu-item id="c" label="Layout" title="How this page is laid out: plain, or one of your own page designs"><juel-menu-item value="d" label="Plain"></juel-menu-item><juel-menu-item value="e" label="Shop"></juel-menu-item></juel-menu-item>
+                <juel-menu-item value="f" label="Move down"></juel-menu-item><juel-menu-item value="g" label="Delete"></juel-menu-item></juel-menu></div>`);
+            return (document.getElementById('m') as any).updateComplete;
+        }, style);
+        await page.click('#m button');
+        for (const id of ['b', 'c']) {
+            await page.hover(`#${id}`, { position: { x: 20, y: 10 } });
+            await expect(tip(page)).toBeVisible();
+            await expect(tip(page)).toHaveAttribute('data-placement', /./);
+            const covered = await page.evaluate(() => {
+                const t = document.getElementById('juel-tip')!.getBoundingClientRect();
+                return [...document.querySelectorAll('#m juel-menu-item')].filter(e => {
+                    const r = e.getBoundingClientRect();
+                    return r.width && e.checkVisibility({ visibilityProperty: true }) && r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top;
+                }).map(e => e.getAttribute('label'));
+            });
+            expect(covered).toEqual([]);
+        }
+    });
+}
