@@ -599,10 +599,13 @@ test('a read-only view takes no drops', async ({ page }) => {
     await expect(row(page, 'nope.txt')).toHaveCount(0);
 });
 
-/** Pastes into the list, as Ctrl+V would: files, or text. */
-const paste = (page: Page, files: { name: string; type: string; text: string }[], text?: string) => page.evaluate(({ files, text }) => {
+/** A real picture, one dot: an upload refuses one that can't be drawn. */
+const Dot = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+/** Pastes into the list, as Ctrl+V would: files (`base64`: its bytes, for a picture), or text. */
+const paste = (page: Page, files: { name: string; type: string; text?: string; base64?: string }[], text?: string) => page.evaluate(({ files, text }) => {
     const data = new DataTransfer();
-    for (const f of files) data.items.add(new File([f.text], f.name, { type: f.type }));
+    for (const f of files) data.items.add(new File([f.base64 ? Uint8Array.from(atob(f.base64), c => c.charCodeAt(0)) : f.text ?? ''], f.name, { type: f.type }));
     if (text) data.setData('text/plain', text);
     const list = (document.getElementById('files') as any).shadowRoot.querySelector('.list') as HTMLElement;
     list.focus();
@@ -614,11 +617,11 @@ const paste = (page: Page, files: { name: string; type: string; text: string }[]
 test('pasting files puts them in the folder on show; a repeat keeps both; text is left alone', async ({ page }) => {
     await row(page, 'Pictures').dblclick();
     await expect(page.locator('juel-file-manager .crumb[aria-current="page"]')).toHaveText('Pictures');
-    expect(await paste(page, [{ name: 'image.png', type: 'image/png', text: 'png-1' }])).toBe(true);
+    expect(await paste(page, [{ name: 'image.png', type: 'image/png', base64: Dot }])).toBe(true);
     await expect(row(page, 'Pictures/image.png')).toBeVisible();
     await expect(status(page)).toHaveText('Uploaded "image.png"');
-    // A second screenshot has the same name.
-    expect(await paste(page, [{ name: 'image.png', type: 'image/png', text: 'png-2' }])).toBe(true);
+    // A second screenshot has the same name (a byte more: the same bytes again would write nothing).
+    expect(await paste(page, [{ name: 'image.png', type: 'image/png', base64: btoa(`${atob(Dot)}2`) }])).toBe(true);
     await expect(row(page, 'Pictures/image-2.png')).toBeVisible();
     await expect(status(page)).toContainText('kept both where names clashed');
     // Text isn't a file: the page's own paste goes ahead.
@@ -628,6 +631,14 @@ test('pasting files puts them in the folder on show; a repeat keeps both; text i
     expect(await paste(page, [{ name: 'nope.txt', type: 'text/plain', text: 'x' }])).toBe(false);
     await page.waitForTimeout(200);
     expect(await exists(page, 'Pictures/nope.txt')).toBe(false);
+});
+
+test('a picture that can\'t be drawn isn\'t uploaded, and the reason is said; the files beside it are', async ({ page }) => {
+    expect(await paste(page, [{ name: 'broken.png', type: 'image/png', text: 'not a picture' }, { name: 'dot.png', type: 'image/png', base64: Dot }, { name: 'words.txt', type: 'text/plain', text: 'x' }])).toBe(true);
+    await expect(row(page, 'dot.png')).toBeVisible();
+    await expect(row(page, 'words.txt')).toBeVisible();
+    await expect(status(page)).toContainText('"broken.png" wasn\'t uploaded: it\'s damaged');
+    expect(await exists(page, 'broken.png')).toBe(false);
 });
 
 test('rows dragged out carry their paths, as the juel type and as text', async ({ page }) => {

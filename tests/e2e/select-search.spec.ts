@@ -91,3 +91,20 @@ test('select search: a click on a chosen name picks it all out, so typing takes 
     await page.keyboard.type('x');
     await expect(field).toHaveValue('Georgiax');
 });
+
+test('select search: something typed that isn\'t in the list is said when the field is left, and Enter tells the page', async ({ page }) => {
+    const font = page.locator('#font-select');
+    const field = font.getByRole('combobox');
+    await page.evaluate(() => { (window as any).missed = []; document.addEventListener('search-missed', e => (window as any).missed.push((e as CustomEvent).detail.text)); });
+    await field.click();
+    await field.fill('Papyrus');
+    await field.press('Enter');
+    expect(await page.evaluate(() => (window as any).missed)).toEqual(['Papyrus']);
+    await field.press('Tab');
+    await expect(font.locator('.missed')).toContainText('“Papyrus” isn\'t in this list');
+    // Typing again takes the message away, and a match chooses as before.
+    await field.fill('geo');
+    await expect(font.locator('.missed')).toHaveCount(0);
+    await field.press('Enter');
+    await expect(page.locator('#font-selected')).toHaveText('Georgia, serif');
+});
