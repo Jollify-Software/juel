@@ -121,3 +121,22 @@ test("today's juel.guide.start({ selector, title, description }) still works", a
     await page.keyboard.press('ArrowRight');
     await expect(card(page)).toContainText('Old last');
 });
+
+test('Back, Skip and "2 of 4" can be read on the card, light and dark (4.5 to 1)', async ({ page }) => {
+    for (const theme of ['light', 'dark']) {
+        await open(page, `?look&theme=${theme}`);
+        await startTour(page);
+        await page.keyboard.press('ArrowRight');
+        await expect(card(page).locator('juel-button.guide-back')).toBeVisible();
+        const ratios = await card(page).evaluate(tip => {
+            const rgb = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+            const light = (c: string) => { const [r, g, b] = rgb(c).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+            const ground = light(getComputedStyle(tip).backgroundColor);
+            const words = [...tip.querySelectorAll('.guide-back, .guide-skip')].map(b => b.shadowRoot!.querySelector('button')!).concat(tip.querySelector('.guide-progress') as any);
+            return words.map(w => { const l = light(getComputedStyle(w).color); return (Math.max(l, ground) + .05) / (Math.min(l, ground) + .05); });
+        });
+        expect(ratios).toHaveLength(3);
+        for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
+        await page.keyboard.press('Escape');
+    }
+});
