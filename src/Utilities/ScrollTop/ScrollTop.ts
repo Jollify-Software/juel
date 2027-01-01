@@ -6,7 +6,7 @@ import { createRef, ref } from "lit/directives/ref";
 
 /**
  * `<juel-scroll-top></juel-scroll-top>`: a round button at the bottom right that goes back to the top of the page. It shows
- * once the page has been scrolled down by `after` pixels (200). Its look: `--scroll-top-background`, `--scroll-top-color`,
+ * once the page has been scrolled down by `offset` pixels (200). Its look: `--scroll-top-background`, `--scroll-top-color`,
  * `--scroll-top-border`, `--scroll-top-radius`, `--scroll-top-size`, `--scroll-top-hover-background`, `--scroll-top-focus`.
  */
 @customElement('juel-scroll-top')
@@ -20,7 +20,7 @@ export class JuelScrollTop extends LitElement {
 
   /** How far down the page the button shows, in pixels. */
   @property({ type: Number })
-  after: number = 200;
+  offset: number = 200;
 
   /** The button's words, for a screen reader and when it's pointed at. */
   @property()
@@ -47,7 +47,7 @@ export class JuelScrollTop extends LitElement {
   // Handle scroll events to toggle visibility of the button
   private handleScroll = () => {
     const scrollTop = document.documentElement.scrollTop || document.body.scrollTop;
-    this.visible = scrollTop > this.after;
+    this.visible = scrollTop > this.offset;
   };
 
   // Scroll to the top of the page, smoothly unless the reader has asked for less movement

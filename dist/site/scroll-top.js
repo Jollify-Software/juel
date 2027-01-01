@@ -11,4 +11,4 @@
       >
         ↑
       </button>
-    `}constructor(){super(...arguments),this.visible=!1,this.after=200,this.label="Back to the top",this.handleScroll=()=>{let t=document.documentElement.scrollTop||document.body.scrollTop;this.visible=t>this.after}}};tC.styles=a(t(tb)),tw([tp({type:Boolean})],tC.prototype,"visible",void 0),tw([tp({type:Number})],tC.prototype,"after",void 0),tw([tp()],tC.prototype,"label",void 0),tC=tw([(t=>(e,i)=>{void 0!==i?i.addInitializer(()=>{customElements.define(t,e)}):customElements.define(t,e)})("juel-scroll-top")],tC)})();
+    `}constructor(){super(...arguments),this.visible=!1,this.offset=200,this.label="Back to the top",this.handleScroll=()=>{let t=document.documentElement.scrollTop||document.body.scrollTop;this.visible=t>this.offset}}};tC.styles=a(t(tb)),tw([tp({type:Boolean})],tC.prototype,"visible",void 0),tw([tp({type:Number})],tC.prototype,"offset",void 0),tw([tp()],tC.prototype,"label",void 0),tC=tw([(t=>(e,i)=>{void 0!==i?i.addInitializer(()=>{customElements.define(t,e)}):customElements.define(t,e)})("juel-scroll-top")],tC)})();
