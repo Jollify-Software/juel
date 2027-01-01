@@ -1,41 +1,58 @@
 :host {
-    position: fixed;
-    bottom: 20px;
-    right: 20px;
-    z-index: 1000;
-  }
+  position: fixed;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  right: max(20px, env(safe-area-inset-right));
+  z-index: 1000;
+}
 
-  button {
-    display: none;
-    background-color: #007bff;
-    color: white;
-    border: none;
-    border-radius: 50%;
-    width: 50px;
-    height: 50px;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-    cursor: pointer;
-    font-size: 24px;
-    align-items: center;
-    justify-content: center;
-  }
+button {
+  display: none;
+  position: relative;
+  overflow: hidden;
+  background: var(--scroll-top-background, #007bff);
+  color: var(--scroll-top-color, white);
+  border: var(--scroll-top-border, none);
+  border-radius: var(--scroll-top-radius, 50%);
+  width: var(--scroll-top-size, 50px);
+  height: var(--scroll-top-size, 50px);
+  padding: 0;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+  font-size: 24px;
+  line-height: 1;
+  align-items: center;
+  justify-content: center;
+}
 
-  button.visible {
-    display: flex;
-    animation: fadeIn 0.3s;
-  }
+button.visible {
+  display: flex;
+  animation: fadeIn 0.3s;
+}
 
-  button:hover {
-    background-color: #0056b3;
-  }
+button:hover {
+  background: var(--scroll-top-hover-background, var(--scroll-top-background, #0056b3));
+}
 
-  @keyframes fadeIn {
-    from {
-      opacity: 0;
-      transform: translateY(10px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
+button:focus-visible {
+  outline: 3px solid var(--scroll-top-focus, currentColor);
+  outline-offset: 3px;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
   }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.visible { animation: none; }
+}
+
+@media print {
+  :host { display: none; }
+}
