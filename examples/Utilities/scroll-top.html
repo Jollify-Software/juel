@@ -5,10 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Scroll to Top</title>
     <script src="../../dist/juel.js"></script>
+    <style>
+      /* Its colours are the page's own; with none set it's blue. */
+      juel-scroll-top { --scroll-top-background: #2a211c; --scroll-top-color: #fbf6ee; --scroll-top-size: 2.8rem; }
+    </style>
   </head>
   <body>
     <div style="height: 2000px; padding: 20px;">
-      <p>Scroll down to see the "Scroll to Top" button appear!</p>
+      <p>Scroll down, and a button back to the top comes at the bottom right.</p>
     </div>
     <juel-scroll-top></juel-scroll-top>
   </body>
