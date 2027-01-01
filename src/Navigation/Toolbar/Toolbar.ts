@@ -1,6 +1,6 @@
 import { LitElement, html, css, PropertyValues } from 'lit-element';
 import { customElement, property, state } from 'lit/decorators';
-import { autoUpdate, computePosition, flip, offset, shift, Placement, VirtualElement } from '@floating-ui/dom';
+import { autoUpdate, computePosition, flip, hide, offset, shift, Placement, VirtualElement } from '@floating-ui/dom';
 
 /** A box in the window's px, as `getBoundingClientRect()` gives. */
 export interface AnchorRect { x: number; y: number; width: number; height: number; }
@@ -24,6 +24,10 @@ export type ToolbarAnchor = string | Element | AnchorRect | (() => AnchorRect | 
  * - `anchor-offset` (default 8): the gap between it and the anchor, in px.
  * - `boundary`: a selector for the ancestor it keeps inside (its nearest
  *   match); otherwise its clipping ancestors.
+ * - `over-top`: how far past the boundary's top it may go, in px, when there's no
+ *   room above the anchor inside it (over a title bar, say). It is then placed
+ *   against the window, so nothing it stands in cuts it off, and it hides while
+ *   its anchor is scrolled out of the boundary.
  * - `keep-selection`: pressing it doesn't take focus or the text selection
  *   away from what it formats.
  * It positions itself absolutely, against its offset parent. It keeps to one
@@ -45,6 +49,7 @@ export class JuelToolbar extends LitElement {
   @property({ type: String }) placement: Placement = 'top';
   @property({ type: Number, attribute: 'anchor-offset' }) anchorOffset = 8;
   @property({ type: String }) boundary: string | null = null;
+  @property({ type: Number, attribute: 'over-top' }) overTop = 0;
   @property({ type: Boolean, attribute: 'keep-selection' }) keepSelection = false;
   /** One row; what doesn't fit goes into a "…" menu (see above). */
   @property({ type: Boolean, reflect: true }) overflow = false;
@@ -73,6 +78,14 @@ export class JuelToolbar extends LitElement {
       width: max-content;
       max-width: var(--toolbar-max-width, none);
       z-index: var(--toolbar-z-index, 10);
+    }
+
+    :host([anchored][over-window]) {
+      position: fixed;
+    }
+
+    :host([anchored][data-anchor-hidden]) {
+      visibility: hidden;
     }
 
     /* Until it has been placed, so it never shows in the corner first. */
@@ -165,7 +178,7 @@ export class JuelToolbar extends LitElement {
 
   updated(changed: PropertyValues) {
     if (changed.has('overflow')) this.watchOverflow();
-    if (!['anchor', 'placement', 'anchorOffset', 'boundary'].some(p => changed.has(p))) return;
+    if (!['anchor', 'placement', 'anchorOffset', 'boundary', 'overTop'].some(p => changed.has(p))) return;
     const anchor = this.resolveAnchor();
     if (!anchor) {
       this.unanchor();
@@ -190,15 +203,19 @@ export class JuelToolbar extends LitElement {
     if (!this.stopAutoUpdate) return;
     const boundaryElement = this.boundary ? this.parentElement?.closest(this.boundary) : null;
     const boundary = boundaryElement ?? 'clippingAncestors';
-    const { x, y, placement } = await computePosition(this.reference, this, {
-      strategy: 'absolute',
+    const over = this.overTop > 0;
+    this.toggleAttribute('over-window', over);
+    const padding = over ? { top: 4 - this.overTop, right: 4, bottom: 4, left: 4 } : 4;
+    const { x, y, placement, middlewareData } = await computePosition(this.reference, this, {
+      strategy: over ? 'fixed' : 'absolute',
       placement: this.placement,
-      middleware: [offset(this.anchorOffset), flip({ boundary, padding: 4 }), shift({ boundary, padding: 4 })],
+      middleware: [offset(this.anchorOffset), flip({ boundary, padding }), shift({ boundary, padding }), ...(over ? [hide({ boundary })] : [])],
     });
     if (!this.stopAutoUpdate) return;
     this.style.left = `${x}px`;
     this.style.top = `${y}px`;
     this.dataset.placement = placement;
+    this.toggleAttribute('data-anchor-hidden', !!middlewareData.hide?.referenceHidden);
   }
 
   render() {
@@ -323,6 +340,8 @@ export class JuelToolbar extends LitElement {
     this.watched = undefined;
     if (!this.hasAttribute('anchored')) return;
     this.removeAttribute('anchored');
+    this.removeAttribute('over-window');
+    this.removeAttribute('data-anchor-hidden');
     delete this.dataset.placement;
     this.style.left = this.style.top = '';
   }

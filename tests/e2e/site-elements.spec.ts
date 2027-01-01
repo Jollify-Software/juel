@@ -12,10 +12,15 @@ const Pages: Record<string, string> = {
     'chart.js': 'examples/Visualization/Chart/bar.html',
     'code.js': 'examples/Utilities/CodeHighlight/highlight.html',
     'contents.js': 'examples/Document/Contents/contents.html',
+    'diagram.js': 'examples/Visualization/Diagram/diagram.html',
     'dialog.js': 'examples/Dialog/DialogManager/dialog-manager.html',
     'flip.js': 'examples/Display/Flip/flip.html',
     // Loads dist/site/image-map.js itself (no juel.js), as learn.jollify.app does.
     'image-map.js': 'examples/Display/ImageMap/image-map.html',
+    // Loads dist/site/map.js itself, as a website does.
+    'map.js': 'examples/Map/place.html',
+    // Loads dist/site/widget.js itself, as a website does.
+    'widget.js': 'examples/Display/Widget/widget.html',
     'math.js': 'examples/Display/MathMusic/math-music.html',
     'media.js': 'examples/Display/Media/media.html',
     'music.js': 'examples/Display/MathMusic/math-music.html',
@@ -61,7 +66,7 @@ for (const [file, url] of Object.entries(Pages)) {
         if (file === 'chart.js') expect(await page.evaluate(() => document.querySelector('juel-chart')!.shadowRoot!.querySelectorAll('rect').length), 'the bars').toBeGreaterThanOrEqual(8);
         // The page's own scripts may call juel.js's global API, which a site file doesn't have: only an error from
         // the elements themselves counts (a second definition, or anything thrown while defining or drawing).
-        expect(errors.filter(e => !/\bjuel is not defined|Cannot read properties of undefined \(reading '(?:toast|audio|icon|demo)'\)/.test(e))).toEqual([]);
+        expect(errors.filter(e => !/\bjuel is not defined|Cannot read properties of undefined \(reading '(?:toast|audio|icon|demo|diagram)'\)/.test(e))).toEqual([]);
     });
 }
 
@@ -73,4 +78,11 @@ test('every file at once (two define juel-button) and juel-site.js: no element i
     const defined = await page.evaluate(all => all.filter(t => !customElements.get(t)), all);
     expect(defined, 'not defined').toEqual([]);
     for (const f of await drawn(page, ['juel-quiz', 'juel-button'])) expect(f, f.tag).toEqual({ tag: f.tag, defined: true, drawn: true });
+});
+
+test('shape.js brings the icons: a shape with an icon\'s name is that icon, in its own fill, and not a plain circle', async ({ page }) => {
+    await page.setContent('<body><juel-shape type="users" style="--fill:#2a6f97;width:120px;height:120px"></juel-shape></body>');
+    await page.addScriptTag({ path: path.join(dist, manifest.folder, 'shape.js') });
+    const fill = () => page.evaluate(() => { const icon = document.querySelector('juel-shape')?.shadowRoot?.querySelector('[part="shape"] svg path'); return icon ? getComputedStyle(icon).fill : 'no icon'; });
+    await expect.poll(fill).toBe('rgb(42, 111, 151)');
 });

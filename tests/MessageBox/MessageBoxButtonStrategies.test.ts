@@ -72,9 +72,57 @@ describe("MessageBoxButtonStrategies", () => {
     test("OKCancel: pressing Escape inside the dialog resolves with Cancel status", () => {
         MessageBoxButtonStrategies[MessageBoxButtons.OKCancel](args, msgBox, resolve, reject);
 
-        msgBox.querySelector("#dialog").dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" }));
+        const dialog = msgBox.querySelector("#dialog");
+        dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        dialog.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" }));
 
         expect(resolve).toHaveBeenCalledWith({ status: MessageBoxResultStatus.Cancel });
+    });
+
+    test.each([MessageBoxButtons.YesNoCancel, MessageBoxButtons.RetryCancel, MessageBoxButtons.AbortRetryIgnore])("Escape cancels every box with a Cancel button, but not the press that opened it (%s)", buttons => {
+        MessageBoxButtonStrategies[buttons](args, msgBox, resolve, reject);
+
+        const dialog = msgBox.querySelector("#dialog");
+        dialog.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" }));
+        expect(resolve).not.toHaveBeenCalled();
+        dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        dialog.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" }));
+
+        expect(resolve).toHaveBeenCalledTimes(1);
+        expect(resolve).toHaveBeenCalledWith({ status: MessageBoxResultStatus.Cancel, value: "the-value" });
+        expect(document.body.contains(msgBox)).toBe(false);
+    });
+
+    test("YesNo has no Cancel, so Escape isn't an answer", () => {
+        MessageBoxButtonStrategies[MessageBoxButtons.YesNo](args, msgBox, resolve, reject);
+
+        const dialog = msgBox.querySelector("#dialog");
+        dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        dialog.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" }));
+
+        expect(resolve).not.toHaveBeenCalled();
+    });
+
+    test("OKCancel: letting go of the Escape that opened it, or holding it down, isn't an answer", () => {
+        MessageBoxButtonStrategies[MessageBoxButtons.OKCancel](args, msgBox, resolve, reject);
+
+        const dialog = msgBox.querySelector("#dialog");
+        dialog.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" }));
+        dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", repeat: true }));
+        dialog.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" }));
+
+        expect(resolve).not.toHaveBeenCalled();
+    });
+
+    test("OK: letting go of the key that opened it isn't an answer; a press in the box is", () => {
+        MessageBoxButtonStrategies[MessageBoxButtons.OK](args, msgBox, resolve, reject);
+
+        const ok = msgBox.querySelector("juel-button");
+        ok.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" }));
+        expect(resolve).not.toHaveBeenCalled();
+        ok.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+        ok.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" }));
+        expect(resolve).toHaveBeenCalledTimes(1);
     });
 
     test("YesNo: clicking yes resolves with Yes status and the current value", () => {

@@ -26,7 +26,7 @@ element on its pages is in that list, and with no Juel at all on a page that use
 ### `dist/site/`: one file per element a website can hold
 
 `npm run build:elements` builds each `site-elements/<name>.ts` into `dist/site/<name>.js` on its own: maths, music,
-shapes, quizzes, particles, accordion, tabs, dialogs, media, flip, contents, code highlighting and charts (from about
+shapes, quizzes, particles, accordion, tabs, dialogs, media, flip, contents, code highlighting, charts and diagrams (from about
 22 kB for flip to 440 kB for music; code highlighting is about 1 MB because highlight.js brings every language).
 `dist/site/elements.json` says which elements each file defines. Jollify gives a page only the files for the elements
 on it, and a package carries only the files its pages use, instead of all of `juel.js` (QUESTIONS §103 Q4). A page
@@ -122,7 +122,8 @@ press on touch; Escape hides it. One tooltip element for the page, kept on scree
 light/dark tokens. `data-shortcut="Ctrl+Z"`, or a trailing `(Ctrl+Z)` in the text, shows key caps.
 While it shows, the native `title` is taken off (and put back after); its text goes to
 `aria-description` for screen readers. Elements whose component declares a `title` property
-(`juel-tab`, …) are skipped: there it's a label. A hover or focus that moves between two nodes of
+(`juel-tab`, …) are skipped: there it's a label. So are iframes, whose `title` is their name for
+screen readers (`data-tip` still works on one). A hover or focus that moves between two nodes of
 one shadow tree never reaches the document, so juel.tips also listens on each shadow root an event
 has passed through. `juel-tooltip` is unchanged. Example:
 `examples/_Modules/tips.html`.
@@ -254,6 +255,10 @@ then move by visual line, as in a word processor). `prose` sets the text in a pr
 `--juel-font`); code, front matter and the gutter stay monospace. Both are off by default, and
 the editor then looks as it always has. Example: `examples/Editors/MarkdownEditor/writer.html`.
 
+`spelling` turns on the browser's own spelling, which CodeMirror turns off. Only words are checked: code, addresses,
+front matter, `:::` lines, `{…}` settings, `$…$` formulas and `@` names are left out. Set `lang` on the element for the
+language (Firefox goes by it; Chrome and Edge use the languages chosen in their own settings). Off by default.
+
 `setDividers([{ offset, label }])` draws a rule above the line at each offset, with its label (a slide
 number, say) in a gutter beside it; they follow the text as it's edited until the next call, and
 `setDividers([])` clears them. The gutter only appears once it is first called (same example).
@@ -374,7 +379,8 @@ Its own history: `undo()` / `redo()` (Ctrl+Z, Ctrl+Y), `canUndo` / `canRedo`. AP
 (a storey group's name or height, the group made if need be), `planAttributes` and
 `setPlanAttributes({ … })` (the root `<svg>`'s, for what's true of the whole plan; one undo step), `deleteSelection()`,
 `itemAttributes(id)`, `fit()`, `zoom(factor)`. `selection-changed` `{ ids, attributes }`.
-Drawing (`tool`): `rect` and `circle` by dragging, `polygon` and `polyline` by clicking points
+Drawing (`tool`): `rect` and `circle` by dragging, `oval` from corner to corner (Shift: a round one; a polygon of eight
+points with curved sides, see `curvesBy`), `polygon` and `polyline` by clicking points
 (Enter, a double-click or the first point again to finish; Backspace takes a point back, Escape
 drops the shape), `point` by a click. New shapes get `newAttributes` (an app's `data-fixture`,
 `fill`…; `{id}` in a value is the shape's own id, e.g. `data-id: '{id}'`), go in the storey's group, are selected and fire `shape-created` `{ id, kind }`. Points
@@ -428,7 +434,8 @@ its header content (`data-header-for`) says it all. `data-title` still names it 
 its collapsed strip and on its buttons for a screen reader.
 
 A panel with `data-hidden` is out of the layout altogether (no pane, no tab, on a phone too)
-while it stays in the page, so the app can still query it; removing the attribute puts it back.
+while it stays in the page, so the app can still query it; removing the attribute puts it back,
+in the place it had and at the size it had. `getLayout()` lists it there while it's hidden.
 Example: the "A hidden panel" section of `chrome.html`.
 
 ## Menus

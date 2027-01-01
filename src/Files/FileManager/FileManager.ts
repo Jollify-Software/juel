@@ -619,6 +619,13 @@ export class JuelFileManager extends LitElement {
         const replaced: string[] = [];
         let files = 0;
         try {
+            const damaged = await damagedPictures(items);
+            if (damaged.length) {
+                items = items.filter(item => !damaged.includes(item));
+                const names = damaged.map(item => `"${nameOf(item.relative)}"`), one = names.length === 1;
+                this.fail(new Error(`${names.join(', ')} ${one ? "wasn't" : "weren't"} uploaded: ${one ? "it's damaged, so it can't be shown. Save it" : "they're damaged, so they can't be shown. Save them"} again from the program that made ${one ? 'it' : 'them'}, or use another picture`));
+                if (!items.length) return [];
+            }
             if (!await this.roomFor(items.reduce((n, item) => n + (item.file?.size ?? 0), 0))) return [];
             let onConflict: 'replace' | 'keep-both' = this.clash === 'replace' ? 'replace' : 'keep-both';
             if (this.clash === 'ask') {
@@ -646,7 +653,7 @@ export class JuelFileManager extends LitElement {
             // uploaded: say it's kept, and why it isn't shown here.
             const accept = this.accept.split(',').map(a => a.trim()).filter(Boolean);
             const hidden = added.filter(r => r.kind === 'file' && !accepts(accept, r));
-            this.say(`Uploaded ${what}` + (renamed.length ? `; kept both where names clashed: ${renamed.join(', ')}` : '')
+            if (!damaged.length) this.say(`Uploaded ${what}` + (renamed.length ? `; kept both where names clashed: ${renamed.join(', ')}` : '')
                 + (replaced.length ? `; replaced ${replaced.join(', ')}` : '')
                 + (hidden.length ? `. ${hidden.length === 1 ? `"${hidden[0].name}" isn't` : `${hidden.length} of them aren't`} shown here: this list shows only ${acceptWords(accept)}` : ''));
             if (added.length) this.dispatch('file-added', { records: added });
@@ -819,10 +826,12 @@ export class JuelFileManager extends LitElement {
 
     private openUploadMenu() {
         const anchor = this.renderRoot.querySelector('[data-command="upload"]') ?? this;
+        // The pressed item goes with the menu: the keyboard waits on the list, where what's uploaded appears.
+        const ask = (input: HTMLInputElement) => () => { this.focusList(); input.click(); };
         this.openMenu(anchor, [
-            { id: 'upload-files', label: 'Files', icon: 'file', run: () => this.fileInput.click() },
-            { id: 'upload-folder', label: 'Folder', icon: 'new-folder', run: () => this.folderInput.click() },
-            { id: 'upload-zip', label: 'Zip, unpacked', icon: 'archive', run: () => this.zipInput.click() },
+            { id: 'upload-files', label: 'Files', icon: 'file', run: ask(this.fileInput) },
+            { id: 'upload-folder', label: 'Folder', icon: 'new-folder', run: ask(this.folderInput) },
+            { id: 'upload-zip', label: 'Zip, unpacked', icon: 'archive', run: ask(this.zipInput) },
         ], 'Upload');
     }
 
@@ -1457,6 +1466,34 @@ function save(data: Blob, name: string) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+/** The kinds of picture every browser draws, so one that won't draw is damaged (a .heic or .tif may only be new to this browser). */
+const DrawnPicture = /\.(svg|png|jpe?g|gif|webp|bmp)$/i;
+
+/** More than this many pictures at once (a whole folder) aren't looked at: an upload shouldn't wait on them. */
+const MostLookedAt = 40;
+
+/** The pictures among `items` that a browser can't draw: uploaded, each would be an empty box wherever it's used. */
+async function damagedPictures(items: DroppedItem[]): Promise<DroppedItem[]> {
+    const pictures = items.filter(item => item.file && DrawnPicture.test(item.relative));
+    if (pictures.length > MostLookedAt || typeof URL.createObjectURL !== 'function') return [];
+    const drawn = await Promise.all(pictures.map(item => canBeDrawn(item.file!)));
+    return pictures.filter((_, i) => !drawn[i]);
+}
+
+/** Whether the browser can draw a picture. One it takes too long over is taken as it is. */
+function canBeDrawn(file: File): Promise<boolean> {
+    return new Promise(resolve => {
+        // By its name when the file has no type of its own: an SVG is drawn only when it's said to be one.
+        const url = URL.createObjectURL(!file.type && /\.svg$/i.test(file.name) ? new Blob([file], { type: 'image/svg+xml' }) : file);
+        const image = new Image();
+        const done = (ok: boolean) => { clearTimeout(timer); image.onload = image.onerror = null; URL.revokeObjectURL(url); resolve(ok); };
+        const timer = setTimeout(() => done(true), 4000);
+        image.onload = () => done(true);
+        image.onerror = () => done(false);
+        image.src = url;
+    });
 }
 
 /** What an upload does when a name is taken (`<juel-file-manager clash>`). */

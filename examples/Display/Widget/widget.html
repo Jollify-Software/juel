@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>juel-widget</title>
+    <script src="../../../dist/site/widget.js"></script>
+    <style>body { font: 16px/1.5 system-ui, sans-serif; margin: 24px auto; max-width: 640px } .far { height: 2000px }</style>
+</head>
+<body>
+    <h1>Another website in this one</h1>
+    <juel-widget id="page" src="https://example.org/" label="Book a visit" height="240"><p><a href="https://example.org/">Open Book a visit</a></p></juel-widget>
+
+    <h2>Pasted code</h2>
+    <juel-widget id="code" label="Counter" height="120"><pre><code>&lt;button id="b"&gt;Pressed 0 times&lt;/button&gt;
+&lt;script&gt;let n = 0; b.onclick = () =&gt; b.textContent = `Pressed ${++n} times`&lt;/script&gt;</code></pre></juel-widget>
+
+    <div class="far"></div>
+    <juel-widget id="far" src="https://example.com/" label="Far down"></juel-widget>
+</body>
+</html>

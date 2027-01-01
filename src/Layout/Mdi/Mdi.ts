@@ -132,6 +132,9 @@ export class JuelMdi extends LitElement {
 
     @state()
     private _panels: MdiPanel[] = [];
+    // Panels with data-hidden: not drawn, but they keep their place and size
+    // in _slots, as a minimised one does, so they come back where they were.
+    private _hiddenPanels: MdiPanel[] = [];
     @state()
     private _slots: MdiSlot[] = [];
     // Id of whatever's maximized — a panel id in stack mode never applies
@@ -256,15 +259,16 @@ export class JuelMdi extends LitElement {
     // and the window buttons — or atop the panel when it's in a tab.
     // A child with data-hidden isn't in the layout at all (no pane, no tab):
     // it stays in the light DOM, so the app can still query it, but its slot
-    // names nothing and it isn't rendered. Removing the attribute puts it back.
+    // names nothing and it isn't rendered. Removing the attribute puts it back
+    // in the place it had, at the size it had (getLayout() lists it there too).
     private _syncPanels() {
         const all = Array.from(this.children).filter((el): el is HTMLElement => el instanceof HTMLElement);
         for (const el of all) {
             if (el.dataset.hidden !== undefined && el.getAttribute('slot') !== HiddenSlot) el.setAttribute('slot', HiddenSlot);
         }
-        const children = all.filter(el => el.dataset.hidden === undefined);
-        const headers = new Map(children.filter(el => el.dataset.headerFor).map(el => [el.dataset.headerFor!, el]));
-        this._panels = children
+        const shown = all.filter(el => el.dataset.hidden === undefined);
+        const headers = new Map(shown.filter(el => el.dataset.headerFor).map(el => [el.dataset.headerFor!, el]));
+        const known = all
             .filter(el => !el.dataset.headerFor)
             .map(element => {
                 const id = this._panelIdFor(element);
@@ -279,15 +283,20 @@ export class JuelMdi extends LitElement {
                     header: headers.get(id),
                 };
             });
-        this._syncSlots();
+        this._panels = known.filter(p => p.element.dataset.hidden === undefined);
+        const hidden = known.filter(p => p.element.dataset.hidden !== undefined);
+        // One that's going now is still drawn: keep the size it has.
+        if (hidden.some(p => !this._hiddenPanels.some(h => h.id === p.id))) this._captureSizes();
+        this._hiddenPanels = hidden;
+        this._syncSlots(known);
         const ids = new Set(this._panels.map(p => p.id));
         if (this._minimized.some(id => !ids.has(id))) {
             this._minimized = this._minimized.filter(id => ids.has(id));
         }
         if (this._maximizedId
             && !this._panels.some(p => p.id === this._maximizedId)
-            && !this._slots.some(s => s.id === this._maximizedId)) {
-            // The maximized panel/slot was removed/closed out from under us.
+            && !this._slots.some(s => s.id === this._maximizedId && this._visiblePanels(s).length > 0)) {
+            // The maximized panel/slot was removed/closed/hidden out from under us.
             this._maximizedId = undefined;
         }
     }
@@ -297,8 +306,8 @@ export class JuelMdi extends LitElement {
     // slots, and give any brand-new panel its own trailing slot. Existing
     // slot groupings (from prior docking) are preserved — this does not
     // rebuild from scratch the way _panels does, on purpose.
-    private _syncSlots() {
-        const byId = new Map(this._panels.map(p => [p.id, p] as const));
+    private _syncSlots(known: MdiPanel[]) {
+        const byId = new Map(known.map(p => [p.id, p] as const));
         const slots = this._slots
             .map(slot => {
                 // Prefer keeping the same panel selected by id, even though
@@ -317,7 +326,7 @@ export class JuelMdi extends LitElement {
             .filter(slot => slot.panels.length > 0);
 
         const slotted = new Set(slots.flatMap(s => s.panels.map(p => p.id)));
-        for (const panel of this._panels) {
+        for (const panel of known) {
             if (!slotted.has(panel.id)) {
                 slots.push({ id: `slot-${++nextSlotId}`, panels: [panel], selectedIndex: 0 });
             }
@@ -513,7 +522,7 @@ export class JuelMdi extends LitElement {
         this._captureSizes();
         this._minimized = [...this._minimized, id];
         const max = this._slots.find(s => s.id === this._maximizedId);
-        if (max && max.panels.every(p => this._minimized.includes(p.id))) this._maximizedId = undefined;
+        if (max && this._visiblePanels(max).length === 0) this._maximizedId = undefined;
         this.dispatchEvent(new CustomEvent('panel-minimized', { detail: { id }, bubbles: true, composed: true }));
         return true;
     }
@@ -615,9 +624,10 @@ export class JuelMdi extends LitElement {
         return !!this._maximizedId && !!this._slots.find(s => s.id === this._maximizedId)?.panels.some(p => p.id === id);
     }
 
-    /** Apply a saved arrangement against the current panel set (matched by id). Panel ids not mentioned in the layout get their own trailing pane rather than disappearing; ids in the layout with no matching current panel are skipped. */
+    /** Apply a saved arrangement against the current panel set (matched by id). Panel ids not mentioned in the layout get their own trailing pane rather than disappearing; ids in the layout with no matching current panel are skipped. A panel with data-hidden takes its place and size, and stays hidden. */
     setLayout(layout: MdiLayout): void {
-        const byId = new Map(this._panels.map(p => [p.id, p] as const));
+        const known = [...this._panels, ...this._hiddenPanels];
+        const byId = new Map(known.map(p => [p.id, p] as const));
 
         if (layout.order === 'stack') {
             const ordered = (layout.panes[0]?.panelIds ?? [])
@@ -641,20 +651,20 @@ export class JuelMdi extends LitElement {
         })).filter(s => s.panels.length > 0);
 
         const mentioned = new Set(slots.flatMap(s => s.panels.map(p => p.id)));
-        for (const panel of this._panels) {
+        for (const panel of known) {
             if (!mentioned.has(panel.id)) {
                 slots.push({ id: `slot-${++nextSlotId}`, panels: [panel], selectedIndex: 0 });
             }
         }
 
         this._slots = slots;
-        this._minimized = (layout.minimized ?? []).filter(id => byId.has(id));
+        this._minimized = (layout.minimized ?? []).filter(id => this._panels.some(p => p.id === id));
         this._collapsed = (layout.collapsed ?? []).filter(id => byId.has(id));
         // layout.maximized indexes layout.panes, which may include panes
         // dropped above for having no current panels, so resolve it by panel.
         const maximizedPane = layout.maximized !== undefined ? layout.panes[layout.maximized] : undefined;
         const maximizedSlot = maximizedPane && slots.find(s => s.panels.some(p => maximizedPane.panelIds.includes(p.id)));
-        this._maximizedId = maximizedSlot && maximizedSlot.panels.some(p => !this._minimized.includes(p.id)) && this._canMaximize(maximizedSlot)
+        this._maximizedId = maximizedSlot && this._visiblePanels(maximizedSlot).length > 0 && this._canMaximize(maximizedSlot)
             ? maximizedSlot.id
             : undefined;
     }
@@ -705,7 +715,7 @@ export class JuelMdi extends LitElement {
     }
 
     private _visiblePanels(slot: MdiSlot): MdiPanel[] {
-        return slot.panels.filter(p => !this._minimized.includes(p.id));
+        return slot.panels.filter(p => !this._minimized.includes(p.id) && !this._hiddenPanels.some(h => h.id === p.id));
     }
 
     private _selectVisible(slot: MdiSlot, visibleIndex: number) {

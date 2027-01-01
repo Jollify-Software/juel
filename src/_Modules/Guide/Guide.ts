@@ -40,13 +40,15 @@ const styles = `
     transition: top .3s ease, left .3s ease;
     outline: none;
   }
-  .visual-guide-tooltip .guide-progress { margin: 0 0 6px; font-size: 12px; color: var(--juel-text-muted, #5c616b); }
+  .visual-guide-tooltip .guide-progress { margin: 0 0 6px; font-size: 12px; color: var(--juel-muted, #5c616b); }
   .visual-guide-tooltip .guide-title { margin: 0 0 4px; font-size: 1.05em; }
   .visual-guide-tooltip .guide-body { margin: 0 0 12px; }
   .visual-guide-tooltip .guide-body > :first-child { margin-top: 0; }
   .visual-guide-tooltip .guide-body > :last-child { margin-bottom: 0; }
   .visual-guide-tooltip .guide-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
   .visual-guide-tooltip .guide-buttons .guide-skip { margin-inline-start: auto; }
+  /* Back and Skip in the card's own quiet text colour: the outlined secondary's grey is under 4.5 to 1 on a tinted card. */
+  .visual-guide-tooltip juel-button.guide-back, .visual-guide-tooltip juel-button.guide-skip { --background-color: var(--juel-muted, #5c616b); --color: var(--juel-raised, #ffffff); }
   .visual-guide-tooltip button.guide-button {
     font: inherit; font-weight: 600; min-height: 36px; padding: 6px 14px; cursor: pointer;
     border-radius: var(--juel-radius, 6px); border: 1px solid var(--juel-primary, #F4803C);

@@ -106,8 +106,22 @@ export class JuelMenuItem extends LitElement {
 
   updated(changed: Map<string, unknown>) {
     this.setAttribute('aria-disabled', String(this.disabled));
+    this.nameSubmenu();
     if (changed.has('open') && this.open) this.placeSubmenu();
   }
+
+  /**
+   * To a screen reader, an item with a submenu opens a menu and says whether it's open. Its name is its own label: worked
+   * out from what's in it, it would read out the whole submenu. A name the page gave it stays.
+   */
+  private nameSubmenu() {
+    if (!this.renderRoot.querySelector('.submenu.has-children')) return;
+    this.setAttribute('aria-haspopup', 'menu');
+    this.setAttribute('aria-expanded', String(this.open));
+    const name = this.getAttribute('aria-label');
+    if (this.label && (name === null || name === this.named)) this.setAttribute('aria-label', this.named = this.label);
+  }
+  private named: string | null = null;
 
   /** Right of the item if it fits in the window, else left, else below it, moved along to stay inside (4 px margins). */
   private placeSubmenu() {
@@ -161,6 +175,7 @@ export class JuelMenuItem extends LitElement {
       const submenu = parent.shadowRoot.querySelector('.submenu');
       if (submenu) {
         submenu.classList.add('has-children');
+        if (parent instanceof JuelMenuItem) parent.nameSubmenu();
       }
     }
   }
@@ -171,7 +186,7 @@ export class JuelMenuItem extends LitElement {
         <slot name="icon"></slot>
         ${this.label}
       </div>
-      <div class="submenu">
+      <div class="submenu" role="menu" aria-label=${this.label}>
         <slot></slot>
       </div>
     `;

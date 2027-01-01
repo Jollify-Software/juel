@@ -1,13 +1,12 @@
 import { getUrlFriendlyString } from "../../../_Utils/GetUrlFriendlyString";
-import { JuelMap } from "../Map";
 import { MapModeType } from "../MapModeType";
 import { GoogleMapBootstrap } from "./GoogleMapBootstrap";
-import { IMapProvider } from "./IMapProvider";
 
 /**
+ * Not finished, and not offered: to be one of `MapProviders` (Map.ts) it needs the rest of `IMapProvider`, and a key of the page's own.
  * @see https://developers.google.com/maps/documentation/javascript
  */
-export class GoogleMapProvider implements IMapProvider {
+export class GoogleMapProvider {
 
   Place: google.maps.Place
 
@@ -38,7 +37,7 @@ export class GoogleMapProvider implements IMapProvider {
       return this.map;
     }
     
-    async init(element: JuelMap): Promise<void> {
+    async init(element: HTMLElement & { places?: string[] }): Promise<void> {
 
           // The location of Uluru
   const position = { lat: -25.344, lng: 131.031 };

@@ -271,6 +271,46 @@ test('drawing: a circle by dragging its radius; a point by a click', async ({ pa
     expect([s.tag, s.attrs.cx, s.attrs.cy, s.attrs.r]).toEqual(['circle', '420', '100', '5']);
 });
 
+test('drawing: an oval by dragging a corner to the opposite one, Shift for a round one', async ({ page }) => {
+    await open(page);
+    const drawn = () => page.evaluate(() => { const plan = document.getElementById('plan') as any, el = plan.shadowRoot.getElementById(plan.selection[0]), b = el.getBBox();
+        return { tag: el.localName, points: el.getAttribute('points').trim().split(/\s+/).length, bulges: el.getAttribute('data-bulge')?.split(' ').length ?? 0, box: [b.x, b.y, b.width, b.height].map(Math.round) }; });
+    await tool(page, 'oval');
+    // Kept as curved sides where the app says so.
+    await page.evaluate(() => { (document.getElementById('plan') as any).curvesBy = (_: unknown, kind: string) => kind === 'polygon' ? 'data-bulge' : undefined; });
+    const from = await at(page, 300, 420), to = await at(page, 420, 480);
+    await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, { steps: 4 });
+    // The oval shows as it's dragged out.
+    expect(await page.evaluate(() => { const e = document.getElementById('plan')!.shadowRoot!.querySelector('ellipse.draft')!; return ['cx', 'cy', 'rx', 'ry'].map(n => e.getAttribute(n)); })).toEqual(['360', '450', '60', '30']);
+    await page.mouse.up();
+    const box = (d: { box: number[] }, want: number[]) => d.box.every((v, i) => Math.abs(v - want[i]) <= 1);
+    let d = await drawn();
+    expect([d.tag, d.points, d.bulges]).toEqual(['polygon', 8, 8]);
+    // Its handles: eight corners and the middle of each side.
+    await tool(page, 'select');
+    expect(await page.evaluate(() => document.getElementById('plan')!.shadowRoot!.querySelectorAll('.curve-handle').length)).toBe(8);
+    // Round with Shift, by the longer way it's dragged.
+    await tool(page, 'oval');
+    await page.keyboard.down('Shift');
+    await drag(page, await at(page, 300, 420), await at(page, 360, 440));
+    await page.keyboard.up('Shift');
+    d = await drawn();
+    expect(d.points).toBe(8);
+    expect(await page.evaluate(() => { const plan = document.getElementById('plan') as any, p = plan.itemAttributes(plan.selection[0]).points.split(' ').map((q: string) => q.split(',').map(Number)), xs = p.map((q: number[]) => q[0]), ys = p.map((q: number[]) => q[1]); return [xs, ys].map(v => Math.round((Math.max(...v) - Math.min(...v)) / Math.cos(Math.PI / 8))); })).toEqual([60, 60]);
+    // Without curves to keep them in, it's many short sides, and it still fills its box.
+    await page.evaluate(() => { (document.getElementById('plan') as any).curvesBy = () => undefined; });
+    await drag(page, await at(page, 300, 420), await at(page, 420, 480));
+    d = await drawn();
+    expect(d.bulges).toBe(0);
+    expect(d.points).toBeGreaterThan(40);
+    expect(box(d, [300, 420, 120, 60])).toBe(true);
+    // One undo takes one oval.
+    const shapes = () => page.evaluate(() => (document.getElementById('plan') as any).svg.match(/<polygon/g)?.length ?? 0);
+    const n = await shapes();
+    await page.evaluate(() => (document.getElementById('plan') as any).undo());
+    expect(await shapes()).toBe(n - 1);
+});
+
 test('drawing: on the first floor, a new shape goes in that storey\'s group', async ({ page }) => {
     await open(page);
     await page.locator('#levels juel-button[data-value="1"]').click();
@@ -575,6 +615,52 @@ test('plan editor: several shapes turn together about their middle; a circle has
     await page.mouse.up();
     expect(await attr(page, 'model', 'data-rotate')).toBe('60');
     expect(await attr(page, 'model', 'transform')).toBeNull();
+});
+
+test('plan editor: a shape small enough for its handles to cover it moves by its middle, and still resizes by a corner', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const plan = document.getElementById('plan') as any;
+        plan.svg = plan.svg.replace('<rect id="stairs"', '<rect id="picture" data-fixture="picture" x="255" y="100" width="5" height="20"/><circle id="light" data-fixture="light" cx="160" cy="160" r="4"/><rect id="stairs"');
+    });
+    await page.waitForTimeout(100);
+    const scale = await page.evaluate(() => (document.getElementById('plan')!.shadowRoot!.querySelector('svg.view') as SVGSVGElement).getScreenCTM()!.a);
+    expect(20 * scale).toBeLessThan(24);
+    const box = async (id: string, names: string[]) => Promise.all(names.map(n => attr(page, id, n)));
+    // The picture, already selected, dragged by its middle: 40 down, the same size, and still selected.
+    await page.evaluate(() => (document.getElementById('plan') as any).select(['picture']));
+    await page.waitForTimeout(100);
+    await drag(page, await at(page, 257.5, 110), await at(page, 257.5, 150));
+    expect(await box('picture', ['x', 'y', 'width', 'height'])).toEqual(['255', '140', '5', '20']);
+    expect(await selection(page)).toEqual(['picture']);
+    // Its corner still resizes it.
+    await drag(page, await at(page, 260, 160), await at(page, 280, 200));
+    expect(Number(await attr(page, 'picture', 'height'))).toBeGreaterThan(40);
+    // A small circle moves by its middle and keeps its radius.
+    await page.evaluate(() => (document.getElementById('plan') as any).select(['light']));
+    await page.waitForTimeout(100);
+    await drag(page, await at(page, 160, 160), await at(page, 200, 160));
+    expect(await box('light', ['cx', 'cy', 'r'])).toEqual(['200', '160', '4']);
+});
+
+test('plan editor: a corner dragged level with the opposite one, or past it, never leaves a shape with no size', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+        const plan = document.getElementById('plan') as any;
+        plan.svg = plan.svg.replace('<rect id="stairs"', '<rect id="picture" data-fixture="picture" x="220" y="100" width="5" height="60"/><rect id="stairs"');
+    });
+    await page.waitForTimeout(100);
+    await page.evaluate(() => (document.getElementById('plan') as any).select(['picture']));
+    await page.waitForTimeout(100);
+    const box = async (id: string) => Promise.all(['x', 'y', 'width', 'height'].map(n => attr(page, id, n)));
+    // The picture's bottom right corner dragged down: on the grid that's its left side's own line, and it keeps its 5.
+    await drag(page, await at(page, 226, 160), await at(page, 226, 200));
+    expect(await box('picture')).toEqual(['220', '100', '5', '100']);
+    // The stairs' bottom right corner past the top left one: the shape is on the other side of that corner, 40 by 20.
+    await page.evaluate(() => (document.getElementById('plan') as any).select(['stairs']));
+    await page.waitForTimeout(100);
+    await drag(page, await at(page, 140, 360), await at(page, 41, 281));
+    expect(await box('stairs')).toEqual(['40', '280', '40', '20']);
 });
 
 test('plan editor: the handles are the same size on screen after a zoom and a Fit', async ({ page }) => {

@@ -16,6 +16,7 @@ import '../Colour/Colour';
 import '../Number/Number';
 import '../Select/Select';
 import '../Text/Text';
+import './PresetPicker';
 import {
     boxCentre, boxesTouch, boxFromDrag, boxOfPoints, cloneDoc, copyMarks, DefaultStyle, distance, editableMark, emptyDoc, fitMarks, flipMarks, freshId, groupMarks, groupOf,
     handleSide, Handles, insertPoint, lockAngle, markBox, markMarkup, markPaintBox, marksBox, markWorldBox, movePoint, moveBend, moveMark, pencilPath,
@@ -23,8 +24,10 @@ import {
     type Box, type Dash, type Handle, type Mark, type MarkStyle, type PathMark, type PathNode, type Pt, type ShapeDoc,
 } from './shapeModel';
 import { combineMarks, isClosedShape, outlinesToNodes, rubOutPath, traceOutlines, type CombineOp } from './shapeOps';
-import { presetNodes, Presets } from './shapePresets';
+import { DefaultPresetGroups, placePreset, presetBox, readPreset, type PresetDrawing, type PresetGroup } from './shapePresets';
 import { parseShapeSvg } from './shapeSvg';
+import type { WordArtFont } from '../../Visualization/WordArt/wordArt';
+import type { WordArtFontSource } from '../../Visualization/WordArt/WordArtEditor';
 
 export type ShapeTool = 'select' | 'points' | 'pencil' | 'line' | 'arrow' | 'rect' | 'rounded' | 'ellipse' | 'triangle' | 'polygon' | 'star' | 'preset' | 'words' | 'curve' |'fill' | 'dropper' | 'eraser' | 'hand';
 
@@ -43,7 +46,7 @@ const Tools: ToolInfo[] = [
     { tool: 'triangle', glyph: 'lucide-triangle', key: 't', title: 'Triangle', hint: 'Press and drag. Hold Shift to keep it even, Alt to draw from the middle.' },
     { tool: 'polygon', glyph: 'lucide-hexagon', key: 'y', title: 'Many-sided shape', hint: 'Press and drag. Choose how many sides above. Hold Shift to keep it even, Alt to draw from the middle.' },
     { tool: 'star', glyph: 'lucide-star', key: 's', title: 'Star', hint: 'Press and drag. Choose how many points above. Hold Shift to keep it even, Alt to draw from the middle.' },
-    { tool: 'preset', glyph: 'lucide-shapes', key: 'k', title: 'Ready-made shapes', hint: 'Choose a shape above: a heart, a speech bubble, arrows and more. Press and drag. Hold Shift to keep it even, Alt to draw from the middle.' },
+    { tool: 'preset', glyph: 'lucide-shapes', key: 'k', title: 'Ready-made shapes', hint: 'Choose a shape above: a heart, a speech bubble, arrows and more. Press and drag. Hold Shift to keep its proportions, Alt to draw from the middle.' },
     { tool: 'words', glyph: 'lucide-type', key: 'w', title: 'Words', hint: 'Type your words above, then click where they go, or drag to set their size. They become a shape: you can colour them, but not retype them.' },
     { tool: 'curve', glyph: 'lucide-spline', key: 'c', title: 'Curve', hint: 'Click for each point, drag for a bend. Double-click or Enter to finish; click the first point to close it. Backspace takes the last point off.' },
     { tool: 'fill', glyph: 'lucide-paint-bucket', key: 'f', title: 'Fill', hint: 'Click a mark to give it the fill colour (a line takes the line colour).' },
@@ -65,7 +68,6 @@ const WordPixels = 480;
 /** How tall words are when you click rather than drag. */
 const WordsClickHeight = 60;
 const DashChoices = [{ text: 'Solid', value: 'solid' }, { text: 'Dashed', value: 'dashed' }, { text: 'Dotted', value: 'dotted' }];
-const PresetChoices = Presets.map(p => ({ text: p.name, value: p.id }));
 const EraseChoices = [{ text: 'Whole marks', value: 'whole' }, { text: 'Part of a line', value: 'part' }];
 const RubHint = 'Drag along a line to rub out what you cross: the rest stays, in pieces. A filled shape stays whole: take its fill away first, or use Cut out.';
 const GridStep = 10;
@@ -84,13 +86,19 @@ export class JuelShapeEditor extends LitElement {
     @property({ attribute: false }) value?: string;
     /** The tool in use. */
     @property({ reflect: true }) tool: ShapeTool = 'pencil';
+    /** The ready-made shapes, in groups (`shapePresets.ts`); unset or empty, the editor's own. */
+    @property({ attribute: false }) presets: readonly PresetGroup[] | null = null;
+    /** The fonts for Words, as `<juel-select>` data (grouped, searchable), each `value` a family; unset, a few of the computer's own. */
+    @property({ attribute: false }) fontItems: unknown[] | null = null;
+    /** Gives a family's letters as outlines, as `<juel-word-art-editor>`'s does. `fontItems` needs it. */
+    @property({ attribute: false }) fontFor: WordArtFontSource | null = null;
 
     @state() private doc: ShapeDoc = emptyDoc();
     @state() private selected: string[] = [];
     @state() private pen: MarkStyle = { ...DefaultStyle };
     @state() private sides = 6;
     @state() private points = 5;
-    @state() private preset = Presets[0].id;
+    @state() private preset = DefaultPresetGroups[0].shapes[0].id;
     @state() private words = '';
     @state() private wordFont = 'plain';
     /** The eraser takes part of a line, not the whole mark. */
@@ -99,6 +107,10 @@ export class JuelShapeEditor extends LitElement {
     /** Where the eraser's circle is, while it takes part of a line. */
     @state() private rubAt: Pt | null = null;
     @state() private draft: Mark | null = null;
+    /** A ready-made shape being drawn: a saved one can be several marks, with gradients of its own. */
+    @state() private presetDraft: { marks: Mark[]; defs?: string } | null = null;
+    /** The page's font chosen for Words, once asked for. */
+    @state() private hostFont: { family: string; state: 'loading' | 'ready' | 'missing'; font: WordArtFont | null } | null = null;
     @state() private marquee: Box | null = null;
     /** The curve being placed, and where the pointer is for the line to the next point. */
     @state() private curve: { nodes: PathNode[]; hover: Pt | null } | null = null;
@@ -194,9 +206,42 @@ export class JuelShapeEditor extends LitElement {
             this.adopted = this.value;
             this.open(this.value ?? '');
         }
+        if (changed.has('presets')) {
+            const shapes = this.presetGroups.flatMap(g => g.shapes);
+            if (!shapes.some(s => s.id === this.preset)) this.preset = shapes[0].id;
+        }
+        if (changed.has('fontItems') || changed.has('fontFor')) {
+            const families = this.families;
+            this.hostFont = null;
+            if (!families.length) { if (!WordFonts[this.wordFont]) this.wordFont = 'plain'; }
+            else if (!families.includes(this.wordFont)) this.wordFont = families[0];
+        }
     }
 
-    override updated() { if (this.isConnected) this.watchSize(); }
+    override updated() {
+        if (!this.isConnected) return;
+        this.watchSize();
+        // Not before Words is chosen: a font can be a big file.
+        if (this.tool === 'words' && this.families.length && this.hostFont?.family !== this.wordFont) void this.loadFont(this.wordFont);
+    }
+
+    private get presetGroups(): readonly PresetGroup[] { return this.presets?.some(g => g.shapes.length) ? this.presets : DefaultPresetGroups; }
+
+    /** The page's families, in the list's order; none when it gives no fonts. */
+    private get families(): string[] {
+        if (!this.fontFor || !this.fontItems) return [];
+        return (this.fontItems as { value?: string; children?: { value: string }[] }[]).flatMap(i => i.children ? i.children.map(c => c.value) : i.value ? [i.value] : []);
+    }
+
+    private async loadFont(family: string) {
+        this.hostFont = { family, state: 'loading', font: null };
+        const source = this.fontFor;
+        let font: WordArtFont | null = null;
+        try { font = await source!(family); } catch { font = null; }
+        if (this.hostFont?.family !== family || this.fontFor !== source) return;
+        this.hostFont = { family, state: font ? 'ready' : 'missing', font };
+        this.notice = font ? '' : `${family} can't be used just now. Choose another font.`;
+    }
 
     /** Starts again on a file's text: nothing to undo. */
     private open(text: string) {
@@ -207,6 +252,7 @@ export class JuelShapeEditor extends LitElement {
         this.pointsId = null;
         this.pointIndex = null;
         this.draft = null;
+        this.presetDraft = null;
         this.curve = null;
         this.history?.reseed(cloneDoc(read.doc));
         if (read.doc.marks.length) { this.tool = 'select'; this.fitPending = true; this.fit(); }
@@ -373,6 +419,11 @@ export class JuelShapeEditor extends LitElement {
         if (this.traced?.key === key) return this.traced.loops;
         const canvas = document.createElement('canvas');
         const context = canvas.getContext('2d', { willReadFrequently: true })!;
+        if (this.families.length) {
+            if (this.hostFont?.family !== this.wordFont || !this.hostFont.font) return [];
+            this.paintWords(context, text, this.hostFont.font);
+            return this.traceWords(context, key);
+        }
         const font = WordFonts[this.wordFont] ?? WordFonts.plain;
         const fontAt = (px: number) => { const bold = font.startsWith('bold '); return `${bold ? 'bold ' : ''}${px}px ${bold ? font.slice(5) : font}`; };
         context.font = fontAt(WordPixels);
@@ -385,6 +436,28 @@ export class JuelShapeEditor extends LitElement {
         context.font = fontAt(px); // Setting a canvas's size clears its settings.
         context.textBaseline = 'alphabetic';
         context.fillText(text, pad, Math.ceil(px * 1.15));
+        return this.traceWords(context, key);
+    }
+
+    /** The words in one of the page's fonts, painted from its outlines: filling them joins letters that overlap. */
+    private paintWords(context: CanvasRenderingContext2D, text: string, font: WordArtFont) {
+        const glyphs = font.shape(text);
+        const wide = glyphs.reduce((sum, g) => sum + g.advance, 0) / font.unitsPerEm;
+        const px = Math.min(WordPixels, Math.floor(12000 / Math.max(0.1, wide)));
+        const scale = px / font.unitsPerEm, pad = Math.ceil(px * 0.4), base = pad + Math.ceil(font.ascender * scale);
+        context.canvas.width = Math.ceil(wide * px) + pad * 2;
+        context.canvas.height = base + Math.ceil(-font.descender * scale) + pad;
+        let pen = 0;
+        for (const g of glyphs) {
+            context.setTransform(scale, 0, 0, -scale, pad + (pen + (g.dx ?? 0)) * scale, base - (g.dy ?? 0) * scale);
+            if (g.path) context.fill(new Path2D(g.path));
+            pen += g.advance;
+        }
+        context.setTransform(1, 0, 0, 1, 0, 0);
+    }
+
+    private traceWords(context: CanvasRenderingContext2D, key: string): Pt[][] {
+        const canvas = context.canvas;
         const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
         const alpha = new Uint8Array(canvas.width * canvas.height);
         for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3];
@@ -455,7 +528,6 @@ export class JuelShapeEditor extends LitElement {
             return { ...base, kind: 'path', nodes: [{ x: a.x, y: a.y }, { x: end.x, y: end.y }], closed: false, ...(tool === 'arrow' ? { arrow: true } : {}), fill: null };
         }
         const box = boxFromDrag(a, b, { square: shift, fromCentre: alt });
-        if (tool === 'preset') return { ...base, kind: 'path', nodes: presetNodes(this.preset, box), closed: true };
         if (tool === 'words') return this.wordsMark(box);
         if (tool === 'rect') return { ...base, kind: 'rect', ...box };
         if (tool === 'rounded') return { ...base, kind: 'rect', ...box, radius: Math.round(Math.min(box.w, box.h) * 0.18) };
@@ -464,13 +536,42 @@ export class JuelShapeEditor extends LitElement {
         return { ...base, kind: 'path', nodes: pts, closed: true };
     }
 
+    /** A ready-made shape: one mark in the colours in use, or a saved drawing's own marks, grouped. */
+    private startPreset(e: PointerEvent, a: Pt) {
+        const shape = this.presetGroups.flatMap(g => g.shapes).find(s => s.id === this.preset);
+        const drawing: PresetDrawing | null = shape ? readPreset(shape) : null;
+        if (!drawing) { this.notice = `${shape?.name ?? 'That shape'} can't go into another drawing.`; return; }
+        let b = a, even = e.shiftKey, fromCentre = e.altKey;
+        const build = () => { this.presetDraft = placePreset(drawing, presetBox(drawing.box, a, b, { even, fromCentre }), this.pen, this.doc); };
+        this.redraw = (s, al) => { even = s; fromCentre = al; build(); };
+        trackDrag(e, this.stage!, m => {
+            b = this.snap(this.world(m));
+            even = m.shiftKey;
+            fromCentre = m.altKey;
+            build();
+        }, up => {
+            this.redraw = undefined;
+            const placed = this.presetDraft;
+            this.presetDraft = null;
+            // A press with no drag makes nothing: there's no size to give it.
+            if (!placed || up.type === 'pointercancel' || distance(a, b) * this.zoom < 3) return;
+            this.commit({ marks: [...this.doc.marks, ...placed.marks], ...(placed.defs ? { defs: `${this.doc.defs ?? ''}${placed.defs}` } : {}) }, 'draw');
+        }, 'crosshair');
+    }
+
     /** Line, arrow and the shapes: press, drag, there's your shape. */
     private startDraw(e: PointerEvent) {
         const tool = this.tool;
         const a = this.snap(this.world(e));
+        if (tool === 'preset') { this.startPreset(e, a); return; }
         if (tool === 'words') {
             const loops = this.wordOutlines();
-            if (!loops.length) { this.notice = 'Type your words in the box above first.'; return; }
+            if (!loops.length) {
+                const font = this.words.trim() && this.families.length ? this.hostFont?.state : undefined;
+                this.notice = font === 'missing' ? `${this.wordFont} can't be used just now. Choose another font.`
+                    : font === 'loading' ? 'Getting the font ready. Try again in a moment.' : 'Type your words in the box above first.';
+                return;
+            }
             const size = boxOfPoints(loops.flat());
             const click: Box = { x: a.x, y: a.y, w: size.w * WordsClickHeight / size.h, h: WordsClickHeight };
             let far = a;
@@ -1120,11 +1221,12 @@ export class JuelShapeEditor extends LitElement {
             ${this.tool === 'star' ? html`<label class="field"><span>Points</span>
                 <juel-number class="star-points" hide-label label="Points" min="3" max="24" .value=${this.points} @value-changed=${(e: CustomEvent) => { const v = Number(e.detail.value); if (v >= 3) this.points = Math.min(24, Math.round(v)); }}></juel-number></label>` : nothing}
             ${this.tool === 'preset' ? html`<label class="field"><span>Shape</span>
-                <juel-select class="preset-kind" .data=${PresetChoices} .value=${this.preset} @value-changed=${(e: CustomEvent) => { const v = e.detail.value as string; if (v) this.preset = v; }}></juel-select></label>` : nothing}
+                <juel-shape-presets class="preset-kind" .groups=${this.presetGroups} .value=${this.preset} @value-changed=${(e: CustomEvent) => { this.preset = e.detail.value; this.notice = ''; }}></juel-shape-presets></label>` : nothing}
             ${this.tool === 'words' ? html`<label class="field"><span>Words</span>
                     <juel-text class="words-text" aria-label="Your words" placeholder="Type here" .value=${this.words} @value-changed=${(e: CustomEvent) => { this.words = String(e.detail.value ?? ''); this.notice = ''; }}></juel-text></label>
                 <label class="field"><span>Font</span>
-                    <juel-select class="words-font" .data=${WordFontChoices} .value=${this.wordFont} @value-changed=${(e: CustomEvent) => { const v = e.detail.value as string; if (v) this.wordFont = v; }}></juel-select></label>` : nothing}
+                    <juel-select class="words-font" ?enable-search=${this.families.length > 0} style-field=${this.families.length ? 'style' : nothing}
+                        .data=${this.families.length ? this.fontItems : WordFontChoices} .value=${this.wordFont} @value-changed=${(e: CustomEvent) => { const v = e.detail.value as string; if (v && v !== this.wordFont) { this.wordFont = v; this.notice = ''; } }}></juel-select></label>` : nothing}
             ${this.tool === 'eraser' ? html`<label class="field"><span>Rub out</span>
                 <juel-select class="erase-mode" .data=${EraseChoices} .value=${this.rubPart ? 'part' : 'whole'} @value-changed=${(e: CustomEvent) => { const v = e.detail.value as string; if (v) { this.rubPart = v === 'part'; this.rubAt = null; } }}></juel-select></label>
                 ${this.rubPart ? html`<label class="field"><span>Size</span>
@@ -1153,13 +1255,14 @@ export class JuelShapeEditor extends LitElement {
                         <g class="drawing">${unsafeSVG(`${this.doc.defs ?? ''}${drawing}`)}</g>
                         <g class="hits">${unsafeSVG(hits)}</g>
                         ${this.draft ? svg`<g class="draft">${unsafeSVG(markMarkup(this.draft))}</g>` : nothing}
+                        ${this.presetDraft ? svg`<g class="draft">${unsafeSVG(`${this.presetDraft.defs ?? ''}${this.presetDraft.marks.map(m => markMarkup(m)).join('')}`)}</g>` : nothing}
                         ${this.renderCurve()}
                         ${this.renderSelection()}
                         ${this.renderPoints()}
                         ${this.marquee ? svg`<rect class="marquee" x=${this.marquee.x} y=${this.marquee.y} width=${this.marquee.w} height=${this.marquee.h}></rect>` : nothing}
                         ${this.rubAt && this.tool === 'eraser' && this.rubPart ? svg`<circle class="rub-brush" cx=${this.rubAt.x} cy=${this.rubAt.y} r=${this.rubSize / 2}></circle>` : nothing}
                     </svg>
-                    ${this.doc.marks.length || this.draft || this.curve ? nothing : html`<p class="start">Choose a tool on the left, then press and drag here.</p>`}
+                    ${this.doc.marks.length || this.draft || this.presetDraft || this.curve ? nothing : html`<p class="start">Choose a tool on the left, then press and drag here.</p>`}
                 </div>
             </div>
             <p class="hint" role="status">${this.notice || (this.tool === 'eraser' && this.rubPart ? RubHint : info?.hint) || ''}</p>

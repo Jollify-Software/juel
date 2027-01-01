@@ -17,7 +17,8 @@
 //
 // Elements whose custom-element class declares a `title` property (juel-tab,
 // juel-modal, …) are skipped: there the title is data (a label), not a tip,
-// and taking the attribute off would change what they render.
+// and taking the attribute off would change what they render. So are iframes: a
+// frame's title is its name for screen readers (`data-tip` still gives it a tip).
 import { computePosition, flip, offset, shift } from '@floating-ui/dom';
 
 const TipId = "juel-tip";
@@ -33,8 +34,8 @@ const TrailingShortcut = /\s*\(((?:Ctrl|Control|Alt|Shift|Cmd|Command|Meta|Optio
 const Css = `
 #${TipId} {
     position: fixed;
-    top: 0;
-    left: 0;
+    inset: 0 auto auto 0;
+    margin: 0;
     z-index: 2147483000;
     max-width: min(320px, calc(100vw - 16px));
     padding: 4px 8px;
@@ -192,10 +193,13 @@ export namespace TipsModule {
             el.append(caps);
         }
         el.hidden = false;
-        computePosition(element, el, {
+        // A window (`showModal`) is in the browser's top layer, over any z-index: so is the tip, or it opens behind the window.
+        if (el.showPopover && !el.matches(":popover-open")) el.showPopover();
+        const menu = besideMenu(element);
+        computePosition(menu ?? element, el, {
             strategy: "fixed",
-            placement: "bottom",
-            middleware: [offset(6), flip(), shift({ padding: 4 })],
+            placement: menu ? "left" : "bottom",
+            middleware: [offset(6), menu ? flip({ fallbackPlacements: ["right", "bottom", "top"] }) : flip(), shift({ padding: 4 })],
         }).then(({ x, y, placement }) => {
             if (current !== element) return;
             el.style.left = `${x}px`;
@@ -204,12 +208,36 @@ export namespace TipsModule {
         });
     }
 
+    // Under a menu's item a tip lies over the items below it, the next ones to be pressed. So it goes beside the menu
+    // (and beside a submenu that's open), level with the item: this is that place, or null for what isn't in a menu.
+    function besideMenu(element: Element) {
+        const item = element.closest('juel-menu-item, [role="menuitem"]');
+        const menu = item?.closest("juel-menu, juel-context-menu");
+        if (!item || !menu) return null;
+        return {
+            contextElement: element,
+            getBoundingClientRect() {
+                const own = item.getBoundingClientRect();
+                let left = own.left, right = own.right;
+                for (const other of Array.from(menu.querySelectorAll('juel-menu-item, [role="menuitem"]'))) {
+                    const r = other.getBoundingClientRect();
+                    if (!r.width || !r.height || getComputedStyle(other).visibility === "hidden") continue;
+                    left = Math.min(left, r.left);
+                    right = Math.max(right, r.right);
+                }
+                return { x: left, y: own.top, left, right, top: own.top, bottom: own.bottom, width: right - left, height: own.height };
+            },
+        };
+    }
+
     /** Hides the tooltip, if one shows, and gives the element its title back. */
     export function hide() {
         clearTimers();
         if (current) restore(current);
         current = null;
-        if (tip) tip.hidden = true;
+        if (!tip) return;
+        if (tip.isConnected && tip.hidePopover && tip.matches(":popover-open")) tip.hidePopover();
+        tip.hidden = true;
     }
 
     /** The element whose tooltip shows, if any (for tests). */
@@ -234,6 +262,7 @@ export namespace TipsModule {
             tip = document.createElement("div");
             tip.id = TipId;
             tip.setAttribute("role", "tooltip");
+            tip.setAttribute("popover", "manual");
             tip.hidden = true;
             document.body.append(tip);
         }
@@ -249,8 +278,9 @@ export namespace TipsModule {
 
     // A title that is a component's own property is a label, not a tip. So is one on an SVG shape: a browser
     // shows no tooltip for it, and an editor saving its live SVG (juel-plan-editor) must not have it changed by a hover.
+    // Nor is a frame's: it's the frame's name for a screen reader, and one appearing under a still pointer showed it.
     function titleIsData(element: Element) {
-        if (element instanceof SVGElement) return true;
+        if (element instanceof SVGElement || element instanceof HTMLIFrameElement) return true;
         const type = customElements.get(element.localName) as any;
         return !!type?.elementProperties?.has?.("title");
     }

@@ -24,6 +24,8 @@ tooltip says so). There are no pixels: pixel painting wouldn't make a real SVG.
 | `notes` | What opening `value` had to leave out, in plain words; show them to the person |
 | `drawing` | The marks (a copy): `{ marks, defs? }`, see `shapeModel.ts` |
 | `tool` | The tool in use (reflected as an attribute); `setTool()` changes it properly, finishing a curve in progress |
+| `presets` | The ready-made shapes, in groups: `[{ name: 'Arrows', shapes: [{ id, name, d }] }]`, `d` an outline in any size. A shape can have `svg` instead, a file's text: it goes in with its own colours, in as many marks as it has, grouped. Unset, the editor's own twelve |
+| `fontItems`, `fontFor` | The fonts for Words: `<juel-select>` data whose values are family names, and a function that gives a family's outlines, as for `<juel-word-art-editor>`. Asked for when Words is chosen. Unset, a few of the computer's own |
 | `toPng(scale = 2)` | The drawing as a PNG `Blob` with a see-through background; the long side stops at 4096 pixels |
 | `undo()`, `redo()`, `fit()` | |
 | `focus()` | Puts the keyboard on the drawing, where the keys work, so `autofocus` in a `juel-modal` does the right thing |
@@ -44,8 +46,8 @@ The tooltip of each names its key.
 | Line, Arrow | L, A | Shift locks to 45° |
 | Rectangle, Rounded rectangle, Circle or oval, Triangle | R, U, E, T | Shift makes it even, Alt draws from the middle |
 | Many-sided shape, Star | Y, S | The number of sides or points is in the options above |
-| Ready-made shapes | K | Heart, speech bubble, cloud, arrows, plus, lightning, drop, moon, chosen in the options. An ordinary mark once drawn, so its points can be changed (`shapePresets.ts`) |
-| Words | W | Type in the options, then click to place them, or drag to set their size. They become a shape, because an SVG picture can't load a font: colour them, join them, cut them out, but not retype them. Their edges are followed from pixels (`traceOutlines`), so they need no font file, and they are many short straight lines, smooth at the sizes they'd be seen |
+| Ready-made shapes | K | Chosen in the options from small pictures, under their groups' names (`<juel-shape-presets>`; the arrow keys and Enter work). The page's own (`presets`), or a heart, speech bubble, cloud, arrows, plus, lightning, drop and moon. Shift keeps the shape's own proportions, Alt draws from the middle. Ordinary marks once drawn, so their points can be changed (`shapePresets.ts`). A saved file with a style sheet can't go into another drawing, and it says so |
+| Words | W | Type in the options, then click to place them, or drag to set their size. They become a shape, because an SVG picture can't load a font (this computer's, or the page's own with `fontFor`): colour them, join them, cut them out, but not retype them. Their edges are followed from pixels (`traceOutlines`), so they need no font file, and they are many short straight lines, smooth at the sizes they'd be seen |
 | Curve | C | Click for points, drag for a bend, double-click or Enter to finish, click the first point to close. Backspace takes the last off, Escape throws it away |
 | Fill | F | The mark you click takes the fill colour (a line, the line colour) |
 | Copy colours | I | The next mark has the colours of the one you click; goes back to the tool you were on |

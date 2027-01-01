@@ -204,15 +204,25 @@ export function centreTurn(el: Element): void {
     placeRect(el, { x: at.x - width / 2, y: at.y - height / 2, width, height }, turned.degrees);
 }
 
-/** A turned (or upright) rect's corner `index` dragged to `p`: the opposite corner stays put, and so does its turn. */
-export function reshapeRect(el: Element, index: number, p: Point): void {
+/**
+ * A turned (or upright) rect's corner `index` dragged to `p`: the opposite corner stays put, and so does its turn. Dragged
+ * level with the opposite corner, a side stays as thick as it was, `least` at most, and never goes to nothing. Returns
+ * which corner is at `p` now: another one once it's dragged past the opposite corner, for the next step of the same drag.
+ */
+export function reshapeRect(el: Element, index: number, p: Point, least = 0): number {
     const turned = rectTurn(el);
-    if (!turned) return;
+    if (!turned) return index;
     const x = num(el, 'x'), y = num(el, 'y'), w = num(el, 'width'), h = num(el, 'height');
     const opposite = [{ x: x + w, y: y + h }, { x, y: y + h }, { x, y }, { x: x + w, y }][index];
-    const box = rectFrom(opposite, turnPoint(p, turned.about, -turned.degrees));
+    const to = turnPoint(p, turned.about, -turned.degrees);
+    // Which way each side runs from the opposite corner: as it did when `p` is level with it (as near as it's written).
+    const run = (by: number, was: number, side: 1 | -1) => least && Math.abs(by) < 0.001 ? side * Math.min(was || least, least) : by;
+    const across = run(to.x - opposite.x, w, index === 1 || index === 2 ? 1 : -1);
+    const down = run(to.y - opposite.y, h, index >= 2 ? 1 : -1);
+    const box = rectFrom(opposite, { x: opposite.x + across, y: opposite.y + down });
     setAttributesOf(el, { x: fmt(box.x), y: fmt(box.y), width: fmt(box.width), height: fmt(box.height) });
     centreTurn(el);
+    return down > 0 ? (across > 0 ? 2 : 3) : (across > 0 ? 1 : 0);
 }
 
 /**
@@ -299,6 +309,19 @@ export function bulgeTo(a: Point, b: Point, p: Point): number {
     if (chord2 < 1e-9) return 0;
     const off = (p.x - (a.x + b.x) / 2) * (b.y - a.y) - (p.y - (a.y + b.y) / 2) * (b.x - a.x);
     return Math.max(-1, Math.min(1, 2 * off / chord2));
+}
+
+/**
+ * An oval that fills `box`, as eight points with curved sides (a circle when the box is square): within about 1% of its
+ * shorter half of a true one at twice as long as it's wide. A side's middle is at each end and each flat, not a point:
+ * the sides then meet almost without a corner. Its points go round from just past the right-hand end, down the page first.
+ */
+export function ovalOf(box: { x: number; y: number; width: number; height: number }): { points: Point[]; bulges: number[] } {
+    const at = (step: number) => ({
+        x: box.x + box.width / 2 * (1 + Math.cos(step * Math.PI / 8)), y: box.y + box.height / 2 * (1 + Math.sin(step * Math.PI / 8)),
+    });
+    const points = Array.from({ length: 8 }, (_, i) => at(i * 2 + 1));
+    return { points, bulges: points.map((p, i) => bulgeTo(p, points[(i + 1) % 8], at(i * 2 + 2))) };
 }
 
 /** The curves after a point is put on side `index`, `share` (0 to 1) of the way along it: the two halves keep the line it had. */

@@ -15,6 +15,9 @@
   "contents.js": [
    "juel-contents"
   ],
+  "diagram.js": [
+   "juel-diagram"
+  ],
   "dialog.js": [
    "juel-dialog",
    "juel-dialog-manager"
@@ -25,6 +28,9 @@
   "image-map.js": [
    "juel-hotspot",
    "juel-image-map"
+  ],
+  "map.js": [
+   "juel-map"
   ],
   "math.js": [
    "juel-math"
@@ -50,6 +56,9 @@
    "juel-button",
    "juel-tab",
    "juel-tabs"
+  ],
+  "widget.js": [
+   "juel-widget"
   ]
  }
 }

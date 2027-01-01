@@ -31,6 +31,11 @@ const click2 = async (page: Page, x: number, y: number) => {
     await page.waitForTimeout(40);
 };
 const pick = (page: Page, select: string, label: string) => page.locator(`#editor juel-select.${select} select`).selectOption({ label });
+/** A ready-made shape, chosen as a person does: open the list, press its picture. */
+const pickShape = async (page: Page, name: string) => {
+    await page.locator('#editor .preset-kind .trigger').click();
+    await page.locator('#editor .preset-kind').getByRole('option', { name, exact: true }).click();
+};
 const selectAll = async (page: Page) => { await tool(page, 'select'); await page.keyboard.press('Control+a'); };
 const press = (page: Page, name: string) => page.locator(`#editor juel-button.${name}`).click();
 
@@ -50,8 +55,8 @@ test('a ready-made shape: choose it, press, drag', async ({ page }) => {
     await open(page);
     await page.locator('#editor').evaluate((e: any) => e.setTool('rect'));
     await tool(page, 'preset');
-    await expect(page.locator('#editor juel-select.preset-kind')).toBeVisible();
-    await pick(page, 'preset-kind', 'Heart');
+    await expect(page.locator('#editor .preset-kind')).toBeVisible();
+    await pickShape(page, 'Heart');
     await drag(page, [100, 100], [300, 300]);
     let drawn = await marks(page);
     expect(drawn).toHaveLength(1);
@@ -62,7 +67,7 @@ test('a ready-made shape: choose it, press, drag', async ({ page }) => {
     expect(heart.alpha.slice(0, 3)).toEqual([255, 255, 255]);
     expect(heart.alpha.slice(3)).toEqual([0, 0, 0]);
 
-    await pick(page, 'preset-kind', 'Speech bubble');
+    await pickShape(page, 'Speech bubble');
     await drag(page, [350, 100], [550, 300]);
     expect(await marks(page)).toHaveLength(2);
     // Its points can be changed like any other mark's.
@@ -343,4 +348,101 @@ test('words become a shape: type, click or drag, with real holes, no font needed
     await click2(page, 400, 400);
     expect(await marks(page)).toHaveLength(1);
     expect(await hint(page)).toContain('Type your words');
+});
+
+test('the page\'s own ready-made shapes: groups with pictures, the arrow keys, and a saved drawing', async ({ page }) => {
+    await open(page);
+    await page.locator('#editor').evaluate((e: any) => {
+        const box = 'M0 0L10 0L10 10L0 10Z';
+        e.presets = [
+            { name: 'Basic', shapes: [...Array(12)].map((_, i) => ({ id: `b${i}`, name: `Box ${i}`, d: box })) },
+            { name: 'Banners', shapes: [{ id: 'ribbon', name: 'Ribbon', d: 'M0 0L90 0L90 30L0 30Z' }] },
+            { name: 'Yours', shapes: [
+                { id: 'mine', name: 'Two dots', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><rect width="50" height="50" fill="#00ff00"/><rect x="50" width="50" height="50" fill="#0000ff"/></svg>' },
+                { id: 'styled', name: 'Styled', svg: '<svg xmlns="http://www.w3.org/2000/svg"><style>rect{fill:red}</style><rect width="9" height="9"/></svg>' },
+            ] },
+        ];
+    });
+    await tool(page, 'preset');
+    const picker = page.locator('#editor .preset-kind');
+    await expect(picker.locator('.trigger')).toHaveText('Box 0');
+    await picker.locator('.trigger').click();
+    await expect(picker.locator('.heading')).toHaveText(['Basic', 'Banners', 'Yours']);
+    await expect(picker.locator('[role="option"]')).toHaveCount(15);
+    await shot(page, 'preset-list');
+    // Every picture shows something: a path with a size, or a picture that loaded.
+    expect(await picker.locator('[role="option"] .picture').evaluateAll(all => all.every(p => p instanceof HTMLImageElement ? p.naturalWidth > 0 : (p.firstElementChild as SVGPathElement).getBoundingClientRect().width > 5))).toBe(true);
+    // The arrows go by where the pictures are; the drawing's own keys do nothing here.
+    const focused = () => picker.evaluate(p => p.shadowRoot!.activeElement?.getAttribute('aria-label'));
+    expect(await focused()).toBe('Box 0');
+    await page.keyboard.press('ArrowRight');
+    expect(await focused()).toBe('Box 1');
+    await page.keyboard.press('v');
+    await expect(page.locator('#editor')).toHaveAttribute('tool', 'preset');
+    await page.keyboard.press('Home');
+    for (let i = 0; i < 4 && await focused() !== 'Ribbon'; i++) await page.keyboard.press('ArrowDown');
+    expect(await focused()).toBe('Ribbon');
+    await page.keyboard.press('Enter');
+    await expect(picker.locator('.trigger')).toHaveText('Ribbon');
+    await expect(picker.locator('[role="option"]')).toHaveCount(0);
+
+    // Shift keeps its proportions, 3 to 1.
+    await page.keyboard.down('Shift');
+    await drag(page, [60, 60], [240, 80]);
+    await page.keyboard.up('Shift');
+    const size = await marks(page).then(([m]) => { const of = (k: 'x' | 'y') => { const all = m.nodes.map((n: any) => n[k]); return Math.max(...all) - Math.min(...all); }; return of('x') / of('y'); });
+    expect(size).toBeCloseTo(3, 1);
+
+    // A saved drawing: its own colours, one group, one undo.
+    await pickShape(page, 'Two dots');
+    await drag(page, [60, 200], [260, 300]);
+    const drawn = await marks(page);
+    expect(drawn.map(m => m.fill)).toEqual([drawn[0].fill, '#00ff00', '#0000ff']);
+    expect(drawn[1].group).toBeTruthy();
+    expect(drawn[2].group).toBe(drawn[1].group);
+    await page.locator('#editor .stage').focus();
+    await page.keyboard.press('Control+z');
+    expect(await marks(page)).toHaveLength(1);
+
+    // One that can't go in says so, and draws nothing.
+    await pickShape(page, 'Styled');
+    await drag(page, [300, 60], [400, 160]);
+    expect(await hint(page)).toBe("Styled can't go into another drawing.");
+    expect(await marks(page)).toHaveLength(1);
+
+    // Escape closes the list and nothing else.
+    await picker.locator('.trigger').click();
+    await expect(picker.locator('[role="option"]')).toHaveCount(15);
+    await page.keyboard.press('Escape');
+    await expect(picker.locator('[role="option"]')).toHaveCount(0);
+    await expect(page.locator('#editor')).toHaveAttribute('tool', 'preset');
+});
+
+test('words in the page\'s own fonts, painted from their outlines', async ({ page }) => {
+    await open(page);
+    await page.locator('#editor').evaluate((e: any) => {
+        (window as any).asked = [];
+        // Each letter a square with a square hole, 1000 wide: wound the other way, as a font's holes are.
+        const letter = { path: 'M100 0L900 0L900 800L100 800ZM300 200L300 600L700 600L700 200Z', advance: 1000 };
+        e.fontItems = [{ text: 'Plain', children: [{ text: 'Blocks', value: 'Blocks' }, { text: 'Gone', value: 'Gone' }] }];
+        e.fontFor = async (family: string) => { (window as any).asked.push(family); return family === 'Gone' ? null : { unitsPerEm: 1000, ascender: 800, descender: -200, shape: (text: string) => [...text].map(() => letter) }; };
+    });
+    await page.waitForTimeout(50);
+    expect(await page.evaluate(() => (window as any).asked)).toEqual([]);
+    await tool(page, 'words');
+    await expect.poll(() => page.evaluate(() => (window as any).asked)).toEqual(['Blocks']);
+    await page.locator('#editor juel-text.words-text input').fill('ab');
+    await drag(page, [100, 100], [280, 180]);
+    const drawn = await marks(page);
+    expect(drawn).toHaveLength(1);
+    // Two letters, each with its hole.
+    expect(drawn[0].more).toHaveLength(3);
+    const seen = await alphaAt(page, [[10, 40], [40, 40], [90, 40], [140, 40], [170, 40]]);
+    expect(seen.alpha).toEqual([255, 0, 0, 0, 255]);
+    await shot(page, 'words-font');
+
+    await page.locator('#editor').evaluate((e: any) => { e.wordFont = 'Gone'; });
+    await expect.poll(() => hint(page)).toBe("Gone can't be used just now. Choose another font.");
+    await drag(page, [100, 300], [280, 380]);
+    expect(await marks(page)).toHaveLength(1);
 });

@@ -62,6 +62,9 @@ export class JuelSelect extends LitElement {
   @query('input[role="combobox"]') private comboInput!: HTMLInputElement;
   @query('.listbox') private listbox!: HTMLElement;
 
+  /** What was typed in the searchable list and left, with nothing in the list like it: said under the field, or it would only vanish. */
+  @state() private missed: string = '';
+
   static styles = css`
     :host {
       display: inline-block;
@@ -200,6 +203,12 @@ export class JuelSelect extends LitElement {
       font-style: italic;
       opacity: 0.75;
     }
+
+    .missed {
+      margin: 4px 0 0;
+      font-size: 0.8125rem;
+      color: var(--juel-danger, #b42318);
+    }
   `;
 
   disconnectedCallback() {
@@ -244,6 +253,7 @@ export class JuelSelect extends LitElement {
   }
 
   private closeList() {
+    if (this.typing && this.searchTerm.trim() && !this.choices().length) this.missed = this.searchTerm.trim();
     this.stopPlacing?.();
     this.stopPlacing = undefined;
     if (this.listbox && (this.listbox as any).hidePopover && this.listbox.matches(':popover-open')) (this.listbox as any).hidePopover();
@@ -257,6 +267,7 @@ export class JuelSelect extends LitElement {
     if (!choice) return;
     this.value = choice.item ? choice.item[this.valueField] : null;
     this.closeList();
+    this.missed = '';
     this.dispatchEvent(new CustomEvent('value-changed', {
       detail: { value: this.value },
       bubbles: true,
@@ -267,9 +278,12 @@ export class JuelSelect extends LitElement {
   private handleComboInput(e: Event) {
     this.searchTerm = (e.target as HTMLInputElement).value || '';
     this.typing = true;
+    this.missed = '';
     this.open = true;
-    // The first match is highlighted, so Enter chooses it.
-    this.active = this.choices().length ? 0 : -1;
+    // The one named as typed is highlighted, else the first match, so Enter chooses it.
+    const choices = this.choices();
+    const named = chosenBySearch(this.data, this.searchTerm, this.textField, this.childrenField);
+    this.active = choices.length ? Math.max(0, choices.findIndex(c => c.item === named)) : -1;
   }
 
   /**
@@ -288,6 +302,8 @@ export class JuelSelect extends LitElement {
       if (this.typing && typed.trim()) {
         const item = chosenBySearch(this.data, typed, this.textField, this.childrenField);
         if (item) this.choose({ item, text: String(item[this.textField] ?? ''), group: undefined });
+        // Nothing like it: the page may know where else to look (`search-missed` { text }).
+        else this.dispatchEvent(new CustomEvent('search-missed', { detail: { text: typed.trim() }, bubbles: true, composed: true }));
         return;
       }
       if (!this.open) this.openList();
@@ -298,6 +314,7 @@ export class JuelSelect extends LitElement {
       e.preventDefault();
       e.stopPropagation();
       this.closeList();
+      this.missed = '';
       return;
     }
     if (e.key === 'Tab') { if (this.open) this.closeList(); return; }
@@ -419,6 +436,7 @@ export class JuelSelect extends LitElement {
   }
 
   private handleClear() {
+    this.missed = '';
     this.value = null;
     if (this.enableSearch) this.closeList();
     const own = this.emptyOption();
@@ -505,6 +523,7 @@ export class JuelSelect extends LitElement {
           ${hasOptions ? '' : html`<div class="none">No matches found</div>`}
         ` : ''}
       </div>
+      ${this.missed ? html`<p class="missed" part="missed" role="status">“${this.missed}” isn't in this list, so nothing was changed.</p>` : ''}
     `;
   }
 

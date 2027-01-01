@@ -20,6 +20,14 @@ export class JuelDiagram extends LitElement {
     /** A URL to fetch the JSON from, when `data` isn't given. */
     @property({ type: String }) src?: string;
 
+    /**
+     * The smallest the drawing goes, as a part of its own size (0.75: its 16px words stay 12px): in a narrower box it
+     * scrolls sideways instead of shrinking further, but not on paper. For a page read on a phone; off, it always fits its box.
+     */
+    @property({ type: Number, attribute: 'min-scale', reflect: true }) minScale?: number;
+    /** The largest it goes, the same way (1.25: 16px words reach 20px), centred in a wider box; off, it fills its box. */
+    @property({ type: Number, attribute: 'max-scale', reflect: true }) maxScale?: number;
+
     @state() private layout: DiagramLayout | null = null;
     @state() private problems: string[] = [];
     @state() private warnings: string[] = [];
@@ -86,7 +94,7 @@ export class JuelDiagram extends LitElement {
         const l = this.layout;
         if (!l) return nothing;
         const title = l.title ? svg`<text class="title" x=${l.titleAt!.x} y=${l.titleAt!.y} text-anchor="middle" dominant-baseline="middle" font-size=${DefaultMetrics.fontSize * 1.3}>${l.title}</text>` : nothing;
-        return html`<svg class="${l.type}${l.look ? ` look-${l.look}` : ''}" viewBox="0 0 ${l.width} ${l.height}" width=${l.width} height=${l.height} role="img" aria-label=${l.title ?? `${l.type} diagram`} xmlns="http://www.w3.org/2000/svg">
+        return html`<svg class="${l.type}${l.look ? ` look-${l.look}` : ''}" viewBox="0 0 ${l.width} ${l.height}" width=${l.width} height=${l.height} style=${this.limits(l.width) || nothing} role="img" aria-label=${l.title ?? `${l.type} diagram`} xmlns="http://www.w3.org/2000/svg">
             <defs><marker id="juel-diagram-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"></path></marker></defs>
             ${title}
             ${l.axis ? svg`<line class="axis" x1=${l.axis.x1} y1=${l.axis.y1} x2=${l.axis.x2} y2=${l.axis.y2}></line>` : nothing}
@@ -94,6 +102,12 @@ export class JuelDiagram extends LitElement {
             ${l.boxes.map(b => this.renderBox(b, l))}
             ${l.markers?.map(k => svg`<circle class="marker" data-for=${k.id} cx=${k.x} cy=${k.y} r="7"></circle>`) ?? nothing}
         </svg>`;
+    }
+
+    /** `min-scale` and `max-scale` as widths, for the stylesheet. */
+    private limits(width: number): string {
+        return ([['min', this.minScale], ['max', this.maxScale]] as const).filter(([, scale]) => scale! > 0)
+            .map(([which, scale]) => `--diagram-${which}-width: ${Math.round(width * scale!)}px`).join('; ');
     }
 
     private renderEdge(e: DiagramEdge): TemplateResult {

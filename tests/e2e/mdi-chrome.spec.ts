@@ -167,6 +167,21 @@ test('data-hidden: a panel out of the layout and back, panes and phone tabs', as
     expect(await page.locator('#full').evaluate(mdi => mdi.shadowRoot!.querySelectorAll('juel-tab').length)).toBe(3);
 });
 
+test('data-hidden: a panel comes back in the place it had, and getLayout keeps it there while it is hidden', async ({ page }) => {
+    await open(page);
+    const order = () => page.locator('#full').evaluate(m => (m as any).getLayout().panes.flatMap((p: any) => p.panelIds));
+    const before = await order();
+    expect(before.length).toBe(3);
+    const panes = (n: number) => page.waitForFunction(n => document.getElementById('full')!.shadowRoot!.querySelectorAll('.pane').length === n, n);
+    // The first and the middle one go, and come back the other way round.
+    for (const id of before.slice(0, 2)) await page.locator(`#full > [id="${id}"]`).evaluate(e => e.setAttribute('data-hidden', ''));
+    await panes(1);
+    expect(await order()).toEqual(before);
+    for (const id of before.slice(0, 2).reverse()) await page.locator(`#full > [id="${id}"]`).evaluate(e => e.removeAttribute('data-hidden'));
+    await panes(3);
+    expect(await order()).toEqual(before);
+});
+
 // UX-FIXES W3.2 (2026-12-12): the window buttons were 22 px squares (the 14 px glyph and 2 px padding); a hit area
 // is at least 28 px with a mouse (32 on touch: the same rule under `pointer: coarse`).
 test('the window buttons are at least 28 px square', async ({ page }) => {

@@ -21,8 +21,9 @@ export function filterOptions<T extends Record<string, any>>(data: readonly T[],
 }
 
 /**
- * The option Enter in the search box chooses: the one whose text is the search (ignoring case), else the first option
- * that matches, in the order shown (a group's options in turn). Undefined when nothing matches or the search is empty.
+ * The option Enter in the search box chooses: the one whose text is the search (ignoring case), else the first that
+ * starts with the search as a whole word ("Garamond" is "Garamond (this computer only)" before "Cormorant Garamond"),
+ * else the first option that matches, in the order shown (a group's options in turn). Undefined when nothing matches or the search is empty.
  * Nadia's review (jollify, 2026-12-11): typing a font's name and pressing Enter chose nothing.
  */
 export function chosenBySearch<T extends Record<string, any>>(data: readonly T[], search: string, textField = 'text', childrenField = 'children'): T | undefined {
@@ -37,7 +38,10 @@ export function chosenBySearch<T extends Record<string, any>>(data: readonly T[]
         }
     };
     walk(filterOptions(data, term, textField, childrenField));
-    return options.find(o => String(o[textField] ?? '').trim().toLowerCase() === term) ?? options[0];
+    const words = (o: T) => String(o[textField] ?? '').trim().toLowerCase();
+    return options.find(o => words(o) === term)
+        ?? options.find(o => words(o).startsWith(term) && !/^[\p{L}\p{N}]/u.test(words(o).slice(term.length)))
+        ?? options[0];
 }
 
 /**

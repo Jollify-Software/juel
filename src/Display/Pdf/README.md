@@ -45,6 +45,21 @@ Methods: `next()` and `previous()` (false at the end), `goTo(page)`, `getView()`
 `PdfView`: `{ page, zoom, x, y }`, `x` and `y` from 0 to 1 as scrolled), and `drawStill()`, which loads and
 draws its page once for print, then holds back again if it was.
 
+## A page as a picture
+
+`await juel.pdf.open(src)` opens a PDF without a viewer, for an app that wants its pages as pictures (thumbnails to
+choose from, a floor plan to trace over). It finds pdf.js as `<juel-pdf>` does.
+
+```js
+const pdf = await juel.pdf.open(url);          // a blob: URL works
+pdf.count;                                     // how many pages
+await pdf.size(1);                             // { width, height } in points, 72 to an inch
+const png = await pdf.picture(1, 2000);        // a Blob: page 1 on white, 2000 pixels along its longer side
+await pdf.close();
+```
+
+It throws a `PdfOpenError` whose `reason` is as `juel-pdf-error`'s. A picture is never past 16 million pixels.
+
 ## Events
 
 All bubble and are composed.
