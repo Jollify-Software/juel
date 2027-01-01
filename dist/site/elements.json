@@ -49,6 +49,9 @@
    "juel-modal",
    "juel-quiz"
   ],
+  "scroll-top.js": [
+   "juel-scroll-top"
+  ],
   "shape.js": [
    "juel-shape"
   ],

@@ -26,6 +26,7 @@ const Pages: Record<string, string> = {
     'music.js': 'examples/Display/MathMusic/math-music.html',
     'particles.js': 'examples/Display/Particles/particles.html',
     'quiz.js': 'examples/Quiz/quiz.html',
+    'scroll-top.js': 'examples/Utilities/scroll-top.html',
     'shape.js': 'examples/Display/Shape/shape.html',
     'tabs.js': 'examples/Navigation/Tabs/tabs.html',
 };
@@ -85,4 +86,17 @@ test('shape.js brings the icons: a shape with an icon\'s name is that icon, in i
     await page.addScriptTag({ path: path.join(dist, manifest.folder, 'shape.js') });
     const fill = () => page.evaluate(() => { const icon = document.querySelector('juel-shape')?.shadowRoot?.querySelector('[part="shape"] svg path'); return icon ? getComputedStyle(icon).fill : 'no icon'; });
     await expect.poll(fill).toBe('rgb(42, 111, 151)');
+});
+
+test('scroll-top.js: nothing at the top; further down a button in the page\'s colours, which goes back up', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openWith(page, Pages['scroll-top.js'], ['scroll-top.js']);
+    const button = page.getByRole('button', { name: 'Back to the top' });
+    await expect(page.locator('juel-scroll-top button')).toBeHidden();
+    await page.evaluate(() => scrollTo(0, 900));
+    await expect(button).toBeVisible();
+    await expect(button).toHaveCSS('background-color', 'rgb(42, 33, 28)');
+    await button.click();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+    await expect(page.locator('juel-scroll-top button')).toBeHidden();
 });
